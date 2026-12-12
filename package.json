@@ -1,0 +1,24 @@
+{
+  "private": true,
+  "name": "echo-below",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node test/run.mjs",
+    "start": "node tools/serve.mjs",
+    "film": "node tools/trailer.mjs",
+    "test:browser": "node tools/build.mjs && node test/browser.mjs && node test/input.mjs && node test/offline.mjs",
+    "title": "node tools/title.mjs",
+    "score": "python3 tools/score.py",
+    "test:input": "node test/input.mjs",
+    "props": "node tools/props.mjs",
+    "stills": "node tools/stills.mjs",
+    "test:balance": "node test/balance.mjs",
+    "test:offline": "node tools/build.mjs && node test/offline.mjs",
+    "release": "node tools/build.mjs && python3 tools/release.py"
+  },
+  "devDependencies": {
+    "meshoptimizer": "1.3.0",
+    "playwright": "1.62.1"
+  }
+}
