@@ -79,7 +79,7 @@ let settingsFrom = 'home',
   limitQuality = 3;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const needsStill = () =>
-  !!(settings.reduceMotion || reducedMotion || (settings.adaptive && renderer.software));
+  !!(settings.reduceMotion || reducedMotion || !renderer.gl || (settings.adaptive && renderer.software));
 
 let filmAudio,
   filmStart = 0,
@@ -328,7 +328,7 @@ function options(from) {
   keys.className = 'keys';
   keys.textContent = touchActive
     ? '左侧拖动移动，右侧滑动观察，推满摇杆冲刺。\n请横屏游玩，点击圆形按钮操作。'
-    : 'WASD 移动　Shift 冲刺　空格 跳跃　C 蹲伏\n鼠标左键 开火　右键 瞄准　R 充能　1–3 或滚轮 切换\nE 交互　Q 干扰与扫描　Esc / P 暂停　F 全屏\n若浏览器未锁定鼠标，可拖动视角，或使用方向键观察、J 开火。';
+    : 'WASD 移动　Shift 冲刺　空格 跳跃　C 蹲伏\n鼠标左键 开火　右键 瞄准　R 充能　1–3 或滚轮 切换\nE 交互　Q 干扰与扫描　Esc / P 暂停　F 全屏\n若浏览器未锁定鼠标，可拖动视角，或使用方向键观察、J 开火、K 瞄准。';
   if (controller.active)
     keys.textContent =
       '左摇杆 移动　按左摇杆 冲刺　右摇杆 观察　A 跳跃　B 蹲伏\nRT 开火　LT 瞄准　RB 充能　Y 切换　LB 干扰　X 交互\n方向键 选择或调整　A 确认　B 返回　菜单键 暂停';
@@ -1032,7 +1032,16 @@ function frameLoop(now) {
         view.fov = ((70 - 26 * game.p.ads) * PI) / 180;
       }
       const cam = renderer.render(game, view);
-      overlay(ctx, game, cam, progress.seconds + game.time, settings.hints, touchActive, controller.active);
+      overlay(
+        ctx,
+        game,
+        cam,
+        progress.seconds + game.time,
+        settings.hints,
+        touchActive,
+        controller.active,
+        renderer.software && !renderer.quality
+      );
       if (game.state !== 'play') outcome();
     } else if (mode === 'transition') passageFrame(dt);
     else if (mode === 'ending') {
@@ -1066,10 +1075,36 @@ function frameLoop(now) {
     fail(e);
   }
 }
+function installRenderer(software = false) {
+  try {
+    renderer = new Renderer(display, settings.quality, software);
+  } catch (error) {
+    if (software) throw error;
+    console.warn('Falling back to the software renderer.', error);
+    renderer = new Renderer(display, 0, true);
+  }
+  resize();
+  const current = renderer;
+  current.ready.then(() => {
+    if (current === renderer) refresh = true;
+  });
+}
+// A driver reset can happen mid-campaign on a laptop or after switching apps.
+// Keep the live mission and checkpoint intact while rebuilding GPU resources.
+display.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  if (mode === 'play') pause();
+  if (exporting) cancelExport = true;
+  installRenderer(true);
+  if (mode === 'home') $('cover').hidden = false;
+});
+display.addEventListener('webglcontextrestored', () => {
+  installRenderer();
+  if (mode === 'home') $('cover').hidden = !needsStill();
+});
 try {
   $('cover').src = 'assets/title.jpg';
-  renderer = new Renderer(display, settings.quality);
-  resize();
+  installRenderer();
   mixer.setVolume(settings.volume);
   attract = new Mission(0);
   attract.spawns.length = 0;

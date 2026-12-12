@@ -265,6 +265,28 @@ async function desktop(page, check) {
   await click(page, '#back');
   assert.equal(await state(page), 'home');
   console.log('Engine fallback movie and stereo score passed');
+  await click(page, '#begin');
+  await tick(page, 2);
+  const before = await page.evaluate(() => {
+    const ext = renderer.gl.getExtension('WEBGL_lose_context');
+    if (!ext) return null;
+    window.restoreGraphics = () => ext.restoreContext();
+    ext.loseContext();
+    return [game.map.index, game.time, progress.index];
+  });
+  if (before) {
+    await until(page, () => mode === 'paused' && !renderer.gl);
+    await tick(page);
+    assert(await page.locator('#software').isVisible());
+    await page.evaluate(() => restoreGraphics());
+    await until(page, () => !!renderer.gl && !!renderer.surfaces);
+    await tick(page);
+    assert.deepEqual(await page.evaluate(() => [game.map.index, game.time, progress.index]), before);
+    await click(page, '#panel button.primary');
+    await tick(page, 2);
+    assert(await page.evaluate((time) => mode === 'play' && game.time > time, before[1]));
+    console.log('GPU context loss, paused software fallback and mission recovery passed');
+  }
 }
 async function standalone(page, check, base) {
   const requests = [];

@@ -5,7 +5,7 @@ const ice = '#ecf8f7',
   danger = '#ff6342',
   shadow = '#071619e8';
 const radio = ['岚　/　引航台', '林　/　生态组'];
-function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false) {
+function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, software = false) {
   const { map, p, kind, node, time, tune } = game,
     w = ctx.canvas.width,
     h = ctx.canvas.height;
@@ -25,6 +25,13 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false) {
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.font = weight + ' ' + size + 'px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+    // One crisp, dark underprint keeps labels legible against snow without
+    // issuing a separable blur for every gauge on a software compositor.
+    if (software) {
+      ctx.fillStyle = '#000b';
+      ctx.fillText(s, x, y + 1.2);
+      ctx.fillStyle = c;
+    }
     ctx.fillText(s, x, y);
   };
   const bar = (x, y, w, h, c) => {
@@ -57,7 +64,7 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false) {
     ctx.stroke();
   };
   ctx.shadowColor = '#000a';
-  ctx.shadowBlur = scale * 4;
+  ctx.shadowBlur = software ? 0 : scale * 4;
   const dangerLocked = 'lt'.includes(kind) && game.busy > 0 && distance(node, p) < 8;
   const current = dangerLocked ? 'k' : kind;
   const mission = map.index === 23 && kind === 'x' ? '点亮航道，前往引航台' : tasks[current][0];

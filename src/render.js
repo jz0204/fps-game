@@ -100,14 +100,16 @@ function project(cam, x, y, z) {
   ];
 }
 class Renderer {
-  constructor(canvas, quality = 2) {
+  constructor(canvas, quality = 2, forceSoftware = false) {
     this.canvas = canvas;
-    const gl = (this.gl = canvas.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      preserveDrawingBuffer: false,
-      powerPreference: 'high-performance',
-    }));
+    const gl = (this.gl = forceSoftware
+      ? null
+      : canvas.getContext('webgl2', {
+          alpha: false,
+          antialias: false,
+          preserveDrawingBuffer: false,
+          powerPreference: 'high-performance',
+        }));
     this.softCanvas = document.getElementById('software');
     if (!gl) {
       this.software = true;

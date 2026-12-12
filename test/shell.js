@@ -67,6 +67,7 @@ function node(tag = '') {
     children: [],
     style: {},
     add: noop,
+    addEventListener: noop,
     firstElementChild: { style: {} },
     append(...q) {
       this.children.push(...q);
