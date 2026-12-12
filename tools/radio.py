@@ -1,6 +1,6 @@
-"""Synthesize two original Mandarin radio characters locally. No model ships with the game.
+"""Synthesize the two campaign voices (pass --english for English) locally. No model ships with the game.
 
-Run with sherpa-onnx 1.13.8, NumPy, SciPy, ffmpeg and the multilingual Kokoro v1.1
+Run with sherpa-onnx 1.13.8, NumPy, SciPy, ffmpeg and the multilingual Kokoro v1.1 (Mandarin) or v1.0 (English)
 model extracted under .cache/voice. See CREDITS.md for the source and license.
 """
 
@@ -17,7 +17,8 @@ import sherpa_onnx as sherpa
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / ".cache/voice"
-MODEL = DATA / "kokoro-multi-lang-v1_1"
+ENGLISH = "--english" in sys.argv[1:]
+MODEL = DATA / ("kokoro-multi-lang-v1_0" if ENGLISH else "kokoro-multi-lang-v1_1")
 OUT = ROOT / "assets/radio"
 RATE = 24000
 OUT.mkdir(exist_ok=True, parents=True)
@@ -33,8 +34,8 @@ def engine():
         voices=f("voices.bin"),
         tokens=f("tokens.txt"),
         data_dir=f("espeak-ng-data"),
-        lexicon=f("lexicon-zh.txt"),
-        lang="zh",
+        lexicon=f("lexicon-us-en.txt" if ENGLISH else "lexicon-zh.txt"),
+        lang="en-us" if ENGLISH else "zh",
     )
     config = sherpa.OfflineTtsConfig(
         model=sherpa.OfflineTtsModelConfig(kokoro=model, num_threads=1),
@@ -92,13 +93,13 @@ def fit(x, seconds):
     return np.frombuffer(raw, "<f4")
 
 
-def radio(x, sid, seed):
+def radio(x, speaker, seed):
     # Gentle saturation, a midrange boost and a short squelch at each end.
     rng = np.random.default_rng(seed)
     bp = lambda y, lo, hi: signal.sosfilt(
         signal.butter(3, [lo, hi], fs=RATE, btype="bandpass", output="sos"), y
     )
-    x = bp(x, 144 if sid == 28 else 105, 5350)
+    x = bp(x, 144 if speaker == 0 else 105, 5350)
     x += 0.45 * bp(x, 1150, 3300)
     x = np.tanh(x * 0.195 / max(np.std(x), 0.001))
     x += 0.047 * np.roll(x, 856)
@@ -107,18 +108,29 @@ def radio(x, sid, seed):
     u = t[::-1]
     hiss = bp(rng.standard_normal(len(x)), 660, 5400)
     x += hiss * (0.003 + 0.061 * np.exp(-t * 41) + 0.066 * np.exp(-u * 37))
-    x += 0.068 * np.sin(2 * np.pi * (880 if sid == 28 else 740) * t) * np.exp(-t * 37)
+    x += 0.068 * np.sin(2 * np.pi * (880 if speaker == 0 else 740) * t) * np.exp(-t * 37)
     x *= np.minimum(1, np.minimum(t, u) * 230)
     return x * 0.83 / np.max(np.abs(x))
 
 
 def render():
     tree = (ROOT / "src/route.js").read_text()
+    if ENGLISH:
+        tree += "\n" + (ROOT / "src/language.js").read_text()
+        tree += "\ncommunications.forEach((line, i) => line[1] = englishRadio[i]);"
     lines = json.loads(
         check_output(["node", "-e", tree + "\nconsole.log(JSON.stringify(communications))"])
     )
     for n, (speaker, text) in enumerate(lines):
         yield str(n + 1).zfill(2), speaker, text, 9.12
+    if ENGLISH:
+        # Leave a quarter second in each subtitle cue for squelch and fades.
+        yield "a", 0, "Recovery, do you copy?", 2.50
+        yield "b", 0, "That's a live signal. Someone's still down there.", 2.98
+        yield "c", 1, "We're running out of air.", 1.77
+        yield "d", 0, "Bring them home.", 1.43
+        yield "e", 1, "I can see your lights.", 1.56
+        return
     # Shorter takes specifically timed to the trailer edit.
     yield "a", 0, "回收员，能听见吗？", 2.67
     yield "b", 0, "那不是录音。有人还活着。", 3.28
@@ -129,11 +141,18 @@ def render():
 
 if __name__ == "__main__":
     tts = None
+    selected = [arg for arg in sys.argv[1:] if arg != "--english"]
     for name, speaker, line, limit in render():
-        if len(sys.argv) > 1 and name not in sys.argv[1:]:
+        if selected and name not in selected:
             continue
-        sid = 81 if speaker else 28
-        speed = 1.13 if speaker else 1.05
+        if ENGLISH:
+            name = "en-" + name
+            line = line.replace("Lan,", "Lahn,")  # Pronunciation of 岚
+            sid = 16 if speaker else 5
+            speed = 1.02
+        else:
+            sid = 81 if speaker else 28
+            speed = 1.13 if speaker else 1.05
         digest = hashlib.sha256((str(sid) + "/" + str(speed) + "/" + line).encode()).hexdigest()[:14]
         cache = DATA / (digest + ".npy")
         if not cache.exists():
@@ -143,7 +162,7 @@ if __name__ == "__main__":
             assert audio.sample_rate == RATE
             np.save(cache, np.array(audio.samples))
         x = cut_silence(np.load(cache))
-        y = radio(fit(x, limit), sid, int(digest[:8], 16))
+        y = radio(fit(x, limit), speaker, int(digest[:8], 16))
         print(name, "raw", round(len(x) / RATE, 2), "on air", round(len(y) / RATE, 2), line, flush=True)
         wave = DATA / (name + ".wav")
         wavfile.write(wave, RATE, (y * 32767).astype(np.int16))

@@ -264,7 +264,19 @@ async function desktop(page, check) {
   console.log('Preview seeking, pause/resume and both caption tracks passed');
   await click(page, '#back');
   assert.equal(await state(page), 'home');
-  console.log('Engine fallback movie and stereo score passed');
+  await page.evaluate(() => (window.mandarinMix = filmPCM));
+  await click(page, '#language');
+  await click(page, '#showfilm');
+  await until(page, () => !!film && !!filmAudio);
+  assert(await page.evaluate(() => filmPCM !== window.mandarinMix && filmPCM.numberOfChannels === 2));
+  await page.evaluate(() => window.tickFrame(filmStart + 9150));
+  assert.equal(
+    await page.locator('#caption').textContent(),
+    "That's a live signal.\nSomeone's still down there."
+  );
+  await click(page, '#back');
+  await click(page, '#language');
+  console.log('Engine fallback movie and localized stereo scores passed');
   await click(page, '#begin');
   await tick(page, 2);
   const before = await page.evaluate(() => {
@@ -276,7 +288,14 @@ async function desktop(page, check) {
   });
   if (before) {
     await until(page, () => mode === 'paused' && !renderer.gl);
+    // Render during texture recovery, including on fast machines where decoding
+    // would otherwise finish before Playwright can advance the paused frame.
+    await page.evaluate(() => {
+      renderer.images = {};
+      refresh = true;
+    });
     await tick(page);
+    await check();
     assert(await page.locator('#software').isVisible());
     await page.evaluate(() => restoreGraphics());
     await until(page, () => !!renderer.gl && !!renderer.surfaces);

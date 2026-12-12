@@ -59,6 +59,15 @@ await withBrowser(
     assert.equal(await page.locator('#panel h2').textContent(), '行动暂停');
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-below-v1')));
     assert(save.started && save.index === 0);
+    await page.locator('#panel button:nth-last-child(2)').click();
+    await page.locator('#opt-language').selectOption('1');
+    await page.locator('#panel .primary').click();
+    assert.equal(await page.locator('#panel h2').textContent(), 'Paused');
+    assert.match(await page.locator('#panel p').textContent(), /Recovery, do you copy/);
+    await page.locator('#panel .primary').click();
+    await page.keyboard.press('p');
+    await page.getByRole('button', { name: 'Main Menu' }).click();
+    assert.equal(await page.locator('#begin').textContent(), 'Continue');
     assert.deepEqual(requests, []);
     await check();
     console.log('Offline standalone play, movement, pause and local storage passed', stats);

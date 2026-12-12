@@ -383,7 +383,7 @@ class Mission {
     if (kind === 'r') this.flood = -1;
     if (kind === 't') this.tune = null;
     this.event('link', node);
-    this.say('连接成功　/　' + pad(this.goal + 1) + ' · ' + pad(this.map.nodes.length), 1.75);
+    this.say('linked', 1.75);
     this.goal++;
     this.startObjective();
   }
@@ -436,7 +436,7 @@ class Mission {
       e.phase++;
       e.shield = 1;
       this.wave(2 + e.phase, e, 0.1);
-      this.say('屏障启动　·　先清除护航机');
+      this.say('shielded');
       this.event('alarm', e);
     } else if (e.hp <= 0) {
       p.kill = 0.26;
@@ -619,7 +619,7 @@ class Mission {
         m.used = true;
         p.health = Math.min(100, p.health + 55);
         p.shield = 65;
-        this.say('应急补给　·　护盾已恢复');
+        this.say('supplies');
         this.event('med', m);
       }
   }
@@ -659,7 +659,7 @@ class Mission {
       e.z = e.homeZ + sin(t * 0.93) * 1.25;
       if (e.shield && this.busy === 1) {
         e.shield = 0;
-        this.say('屏障解除　·　内核暴露');
+        this.say('exposed');
       }
     }
     const sight = clear(map, e, p) && d < (e.boss ? 70 : 43);
@@ -824,7 +824,7 @@ class Mission {
         }
         if (u.cancel || d > 3.3) this.tune = null;
       } else if (d < 3 && u.use) {
-        if (this.busy) this.say('控制台锁定　·　清除周围的失控机器');
+        if (this.busy) this.say('locked');
         else if (kind === 'l') this.complete();
         else {
           this.event('tone');

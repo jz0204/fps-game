@@ -8,17 +8,18 @@ const paths = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g), (m)
 const scripts = await Promise.all(paths.map(async (p) => '// ' + p + '\n' + (await readFile(p, 'utf8'))));
 const mime = { jpg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', bin: 'application/octet-stream' };
 const radioIndex = paths.indexOf('src/sound.js');
-const count = Function(scripts[paths.indexOf('src/route.js')] + '\nreturn communications.length')();
-const sources = Array.from(
-  { length: count },
-  (_, i) => "'assets/radio/" + String(i + 1).padStart(2, '0') + ".mp3'"
-);
+// Resolve the same bilingual radio URLs as the unbundled game before inlining or hashing assets.
+const declaration = scripts[radioIndex].match(/const radioLines\s*=[^;]*;/)[0];
+const sources = Function(
+  scripts[paths.indexOf('src/route.js')] + '\n' + declaration + '\nreturn radioLines'
+)();
 scripts[radioIndex] = scripts[radioIndex].replace(
-  /const radioLines\s*=[^;]*;/,
-  'const radioLines=[' + sources.join(',') + '];'
+  declaration,
+  'const radioLines=' + JSON.stringify(sources) + ';'
 );
 const pattern = /(['"])(assets\/[\w./-]+\.(?:jpg|png|mp3|bin))\1/g;
-const raw = scripts.join('\n');
+const license = await readFile('LICENSE', 'utf8');
+const raw = '/*!\n' + license + '*/\n' + scripts.join('\n');
 const assets = new Map();
 for (const [, , path] of raw.matchAll(pattern)) {
   if (!assets.has(path)) assets.set(path, await readFile(path));
@@ -26,7 +27,7 @@ for (const [, , path] of raw.matchAll(pattern)) {
 if (
   !assets.has('assets/title.jpg') ||
   !assets.has('assets/equipment.bin') ||
-  Array.from(assets.keys()).filter((p) => p.startsWith('assets/radio/')).length !== count
+  Array.from(assets.keys()).filter((p) => p.startsWith('assets/radio/')).length !== sources.length * 2
 )
   throw Error('Incomplete game bundle');
 const inlineStyle = (source) =>
@@ -38,7 +39,7 @@ async function standalone() {
     return quote + 'data:' + type + ';base64,' + assets.get(path).toString('base64') + quote;
   });
   const output = inlineStyle(html)
-    .replace('data-movie="dist/', 'data-movie="')
+    .replace(/(data-movie(?:-en)?=")dist\//g, '$1')
     .replace(/<script src=[\s\S]+<\/script>/, () => '<script>\n(()=>{\n' + bundle + '\n})();\n</script>');
   await mkdir('dist', { recursive: true });
   await writeFile('dist/Echo-Below.html', output);
@@ -50,14 +51,19 @@ async function standalone() {
 // Keep the Vercel output separate from development files and offline exports.
 // Version the cacheable assets so a new build can replace just the changed files.
 async function site() {
-  const movie = html.match(/data-movie="(dist\/[\w-]+\.mp4)"/)?.[1];
-  if (!movie) throw Error('Missing trailer path');
-  const video = await open(movie);
-  try {
-    const { buffer } = await video.read(Buffer.alloc(12), 0, 12, 0);
-    if (buffer.toString('ascii', 4, 8) !== 'ftyp') throw Error('Expected an MP4, check the Git checkout');
-  } finally {
-    await video.close();
+  const movies = Array.from(
+    html.matchAll(/data-movie(?:-en)?="(dist\/[\w-]+\.mp4)"/g),
+    (match) => match[1]
+  );
+  if (new Set(movies).size !== 2) throw Error('Expected Mandarin and English trailer paths');
+  for (const path of movies) {
+    const video = await open(path);
+    try {
+      const { buffer } = await video.read(Buffer.alloc(12), 0, 12, 0);
+      if (buffer.toString('ascii', 4, 8) !== 'ftyp') throw Error('Expected an MP4 at ' + path);
+    } finally {
+      await video.close();
+    }
   }
 
   const url = (path, content) =>
@@ -77,10 +83,10 @@ async function site() {
     .replace(/<script src=[\s\S]+<\/script>/, '<script src="' + url('src/game.js', js) + '"></script>');
   for (const dir of ['assets/radio', 'src', 'dist']) await mkdir('site/' + dir, { recursive: true });
   for (const [path, content] of assets) await writeFile('site/' + path, content);
-  await copyFile(movie, 'site/' + movie);
+  for (const movie of movies) await copyFile(movie, 'site/' + movie);
   await writeFile('site/src/game.js', js);
   await writeFile('site/index.html', output);
-  console.log('Built site/index.html, one game script, ' + assets.size + ' assets and ' + movie);
+  console.log('Built site/index.html, one game script, ' + assets.size + ' assets and both trailers');
 }
 
 if (process.argv.includes('--site')) await site();

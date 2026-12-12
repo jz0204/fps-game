@@ -53,6 +53,6 @@
 
 ## 语音、音乐与开发工具
 
-- 岚和林的普通话对白使用 [Kokoro-82M v1.1 中文版](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 的预设合成声音，经 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 生成，使用 `tools/radio.py` 做时长和无线电效果处理。这两个项目使用 Apache 2.0 许可。成品只含音频。
+- 岚和林的普通话对白使用 [Kokoro-82M v1.1 中文版](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)，英文对白使用 [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) 的预设合成声音。两版均经 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 生成，使用 `tools/radio.py` 做时长和无线电效果处理。这两个项目使用 Apache 2.0 许可。成品只含音频。
 - `tools/score.py` 合成预告片的立体声配乐和声音效果。战役环境音、交互提示与动态乐曲由 `src/sound.js` 实时生成。
 - [meshoptimizer](https://github.com/zeux/meshoptimizer) 用于简化道具网格，[Playwright](https://playwright.dev/) 用于浏览器测试和离线逐帧拍摄，[FFmpeg](https://ffmpeg.org/) 用于媒体编码和校验。游戏运行时无需安装这些工具。

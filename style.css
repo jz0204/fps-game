@@ -139,6 +139,45 @@ input:focus-visible {
   outline: 2px solid var(--signal);
   outline-offset: 3px;
 }
+#language {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 5px;
+  letter-spacing: 0.05em;
+  font:
+    600 clamp(13px, 1.06vw, 17px) 'Segoe UI',
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+#language svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+#language:hover {
+  color: var(--signal);
+}
+html:lang(en) h1 {
+  width: min-content;
+  font:
+    900 min(13.5vw, 13.2vh, 205px) / 0.92 'Segoe UI',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.005em;
+  margin-left: -0.045em;
+}
+html:lang(en) .identity div {
+  display: none;
+}
+html:lang(en) :is(nav, #panel, #filmbar) button {
+  letter-spacing: 0.05em;
+}
+html:lang(en) #panel h2 {
+  letter-spacing: 0.01em;
+  line-height: 1.13;
+}
 #fs {
   font-size: 26px;
 }
@@ -348,6 +387,12 @@ nav .primary:hover,
   right: calc(6vw + 160px);
   bottom: calc(23% + 70px);
 }
+#touchPause::before {
+  content: '';
+  width: 5px;
+  height: 13px;
+  border-inline: 3px solid currentColor;
+}
 #touch [data-k='pause'] {
   top: 10%;
   right: 18px;
@@ -393,6 +438,7 @@ nav .primary:hover,
   #shell {
     background: linear-gradient(90deg, #060e13e0, #060e134f);
   }
+  header .institute,
   footer span + span {
     display: none;
   }
@@ -467,6 +513,25 @@ nav .primary:hover,
   width: min(300px, 100%);
   padding: 10px 16px;
 }
+@media (max-height: 700px), (max-width: 620px) {
+  #panel.options {
+    padding-block: 6px;
+  }
+  #panel.options small {
+    display: none;
+  }
+  #panel.options h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  #panel.options label {
+    padding-block: 4px;
+  }
+  #panel.options .keys {
+    margin: 7px 0;
+    line-height: 1.55;
+  }
+}
 @media (max-height: 550px) {
   #panel.options {
     width: min(740px, 90vw);
@@ -476,11 +541,8 @@ nav .primary:hover,
     font-size: 21px;
     margin-bottom: 3px;
   }
-  #panel.options small {
-    display: none;
-  }
   #panel.options label {
-    padding: 3px 0;
+    padding: 2px 0;
     font-size: 12px;
   }
   #panel.options select {
@@ -547,6 +609,7 @@ nav .primary:hover,
   bottom: max(15.5%, calc(50% - 17vw));
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: 90vw;
   text-align: center;
   white-space: pre-line;
@@ -560,6 +623,10 @@ nav .primary:hover,
   pointer-events: none;
 }
 @media (max-width: 460px) {
+  #filmbar:lang(en) button {
+    letter-spacing: 0;
+    padding-inline: 4px;
+  }
   #filmbar button {
     white-space: nowrap;
     font-size: 11px;
@@ -571,6 +638,17 @@ nav .primary:hover,
   #recordState {
     font-size: 9px;
     white-space: nowrap;
+  }
+}
+@media (max-width: 380px) {
+  #recordState {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 3px 6px;
+    background: #030506aa;
+    font-size: 10px;
   }
 }
 @media (max-height: 540px) {
@@ -585,6 +663,7 @@ nav .primary:hover,
   justify-content: space-between;
   gap: 6px;
   flex-wrap: wrap;
+  margin-top: 0.9vh;
 }
 #panel.options .active-mode button {
   color: var(--ice);

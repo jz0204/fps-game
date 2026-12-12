@@ -16,19 +16,21 @@ const photoMaps = {
 };
 async function loadSurfaces(renderer) {
   if (typeof Image === 'undefined') return;
-  if (renderer.software) renderer.images = {};
+  // Context recovery can draw a paused frame before the images finish decoding.
+  // Publish one complete set so the CPU renderer never caches a partial sky.
+  const images = renderer.software ? {} : null;
   const equipment = loadEquipment().catch(() => null);
   const maps = await Promise.all(
     Object.entries(photoMaps).map(async ([key, path]) => {
       const image = new Image();
       image.src = path;
       await image.decode();
-      if (renderer.images) renderer.images[key] = image;
+      if (images) images[key] = image;
       if (!renderer.gl) return [key, image];
       return [key, renderer.texture(image.naturalWidth, image.naturalHeight, image, false, true, true)];
     })
   );
   renderer.equipment = await equipment;
   renderer.surfaces = Object.fromEntries(maps);
-  if (renderer.images) renderer.images = { ...renderer.images, equipment: renderer.equipment };
+  if (images) renderer.images = { ...images, equipment: renderer.equipment };
 }

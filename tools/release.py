@@ -1,4 +1,4 @@
-"""Validate the playable bundle and mastered movie, then assemble an offline release."""
+"""Validate the playable bundle and both mastered movies, then assemble an offline release."""
 
 import argparse
 import hashlib
@@ -10,12 +10,15 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 ROOT = Path(__file__).resolve().parents[1]
 MOVIE = ROOT / "dist/Echo-Below-Trailer.mp4"
+ENGLISH_MOVIE = ROOT / "dist/Echo-Below-Trailer-EN.mp4"
 GAME = ROOT / "dist/Echo-Below.html"
 SUBTITLES = [ROOT / "tools" / (x + ".srt") for x in ("zh-Hans", "en")]
 MEMBERS = {
     "PLAY.txt": ROOT / "PLAY.txt",
     GAME.name: GAME,
     MOVIE.name: MOVIE,
+    ENGLISH_MOVIE.name: ENGLISH_MOVIE,
+    "LICENSE": ROOT / "LICENSE",
     "Subtitles/Echo-Below-Trailer.zh-Hans.srt": SUBTITLES[0],
     "Subtitles/Echo-Below-Trailer.en.srt": SUBTITLES[1],
     "CREDITS.md": ROOT / "CREDITS.md",
@@ -31,6 +34,7 @@ def require(value, reason):
 def check_release():
     html = GAME.read_text("utf-8")
     require(f'data-movie="{MOVIE.name}"' in html, "Movie location is not relative to the game")
+    require(f'data-movie-en="{ENGLISH_MOVIE.name}"' in html, "English movie path is not relative")
     require(
         "<script src=" not in html and 'href="style.css"' not in html, "Missing inline source files"
     )
@@ -41,9 +45,14 @@ def check_release():
         "data:application/octet-stream",
     ]:
         require(tag in html, f"Expected embedded {tag}")
+    check_movie(MOVIE, "zho")
+    check_movie(ENGLISH_MOVIE, "eng")
+
+
+def check_movie(path, language):
     info = json.loads(
         check_output(
-            ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(MOVIE)]
+            ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]
         )
     )
     video, audio, zh, en = info["streams"]
@@ -66,6 +75,7 @@ def check_release():
         (audio["codec_name"], audio["channels"], audio["sample_rate"]) == ("aac", 2, "48000"),
         "Expected 48 kHz stereo AAC",
     )
+    require(audio["tags"]["language"] == language, f"Wrong audio language in {path.name}")
     for track in (audio, video):
         require(abs(float(track["duration"]) - 48) < 0.025, "A/V duration mismatch")
     for i, (track, code, source) in enumerate(zip((zh, en), ("zho", "eng"), SUBTITLES)):
@@ -81,7 +91,7 @@ def check_release():
                     "error",
                     "-nostdin",
                     "-i",
-                    str(MOVIE),
+                    str(path),
                     "-map",
                     f"0:s:{i}",
                     "-f",
@@ -103,7 +113,7 @@ def check_release():
             "-xerror",
             "-nostdin",
             "-i",
-            str(MOVIE),
+            str(path),
             "-map",
             "0:v",
             "-map",
@@ -114,7 +124,7 @@ def check_release():
         ],
         check=True,
     )
-    print("Validated embedded game, decoded 48 s HD movie and checked both subtitle tracks.")
+    print(f"Decoded {path.name} and checked the audio language and both subtitle tracks.")
 
 
 def digest(file):
@@ -146,7 +156,7 @@ def package(dest):
     finally:
         tmp.unlink(missing_ok=True)
     print(f"Verified {len(MEMBERS)} files in {dest} ({dest.stat().st_size:,} bytes)")
-    for path in (GAME, MOVIE, dest):
+    for path in (GAME, MOVIE, ENGLISH_MOVIE, dest):
         with path.open("rb") as f:
             print(digest(f), path.name)
 

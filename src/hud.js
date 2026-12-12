@@ -4,7 +4,46 @@ const ice = '#ecf8f7',
   orange = '#ffb267',
   danger = '#ff6342',
   shadow = '#071619e8';
-const radio = ['岚　/　引航台', '林　/　生态组'];
+const hudFont = 'px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+const radio = [
+  ['岚　/　引航台', 'LAN  /  PILOT'],
+  ['林　/　生态组', 'LIN  /  ECOLOGY'],
+];
+
+// Measure once per transmission or viewport change. English lines break at
+// word boundaries and Chinese lines favor punctuation near the midpoint.
+let lastSubtitle;
+function subtitleLayout(ctx, voice, maxWidth) {
+  if (lastSubtitle?.voice === voice && lastSubtitle.maxWidth === maxWidth) return lastSubtitle;
+  ctx.font = '500 17' + hudFont;
+  const measure = (text) => ctx.measureText(text).width;
+  const words = english ? voice.split(' ') : Array.from(voice);
+  const separator = english ? ' ' : '';
+  // Minimize the sum of squared gaps at the ends of lines. Prefer a break
+  // between clauses to a slightly more even split through the middle of one.
+  const next = [],
+    cost = [];
+  cost[words.length] = 0;
+  for (let i = words.length - 1; i >= 0; i--) {
+    cost[i] = Infinity;
+    let line = '';
+    for (let j = i; j < words.length; j++) {
+      line += (j === i ? '' : separator) + words[j];
+      const space = maxWidth - measure(line);
+      if (space < 0 && j > i) break;
+      const penalty = /[，。！？,.!?]$/.test(line) ? 0 : 54 ** 2;
+      const score = space ** 2 + penalty + cost[j + 1];
+      if (score < cost[i]) {
+        cost[i] = score;
+        next[i] = j + 1;
+      }
+    }
+  }
+  const lines = [];
+  for (let i = 0; i < words.length; i = next[i]) lines.push(words.slice(i, next[i]).join(separator));
+  const width = Math.min(maxWidth, Math.max(145, ...lines.map(measure)));
+  return (lastSubtitle = { voice, maxWidth, lines, width });
+}
 function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, software = false) {
   const { map, p, kind, node, time, tune } = game,
     w = ctx.canvas.width,
@@ -20,19 +59,19 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
     L = Math.max(25, W * 0.038),
     R = W - L,
     T = H * 0.062;
-  const text = (s, x, y, size = 16, c = ice, align = 'left', weight = 500) => {
+  const text = (s, x, y, size = 16, c = ice, align = 'left', weight = 500, maxWidth = W - 24) => {
     ctx.fillStyle = c;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
-    ctx.font = weight + ' ' + size + 'px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.font = weight + ' ' + size + hudFont;
     // One crisp, dark underprint keeps labels legible against snow without
     // issuing a separable blur for every gauge on a software compositor.
     if (software) {
       ctx.fillStyle = '#000b';
-      ctx.fillText(s, x, y + 1.2);
+      ctx.fillText(s, x, y + 1.2, maxWidth);
       ctx.fillStyle = c;
     }
-    ctx.fillText(s, x, y);
+    ctx.fillText(s, x, y, maxWidth);
   };
   const bar = (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -52,7 +91,8 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
     }
   };
   const tag = (s, y, c = ice, size = 16) => {
-    const w = Math.min(W - 28, s.length * size + 32);
+    ctx.font = '600 ' + size + hudFont;
+    const w = Math.min(W - 28, ctx.measureText(s).width + 32);
     bar(cx - w / 2, y - 18, w, 36, shadow);
     text(s, cx, y, size, c, 'center', 600);
   };
@@ -67,7 +107,11 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
   ctx.shadowBlur = software ? 0 : scale * 4;
   const dangerLocked = 'lt'.includes(kind) && game.busy > 0 && distance(node, p) < 8;
   const current = dangerLocked ? 'k' : kind;
-  const mission = map.index === 23 && kind === 'x' ? '点亮航道，前往引航台' : tasks[current][0];
+  const [objective, hint] = tr(tasks, englishTasks)[current];
+  const mission =
+    map.index === 23 && kind === 'x' ? tr('点亮航道，前往引航台', 'Reach the pilot station') : objective;
+  const use = gamepad ? 'X' : touch ? tr('交互', 'Use') : 'E';
+  const pressUse = (touch && !gamepad ? 'tap ' : 'press ') + use;
   const grad = ctx.createLinearGradient(L - 12, 0, L + 340, 0);
   grad.addColorStop(0, '#021113a1');
   grad.addColorStop(1, '#06101500');
@@ -77,7 +121,7 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
   text(
     pad(map.index + 1) +
       '　/　' +
-      map.title +
+      sectorName(map.index) +
       '　　 ' +
       pad(Math.min(game.goal + 1, map.nodes.length)) +
       ' · ' +
@@ -88,19 +132,26 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
     mint
   );
   text(mission, L, T + 32, 23, ice, 'left', 700);
-  const helper = gamepad
-    ? tasks[current][1].replace('按 E', '按 X').replace('Q ', 'LB ')
-    : touch
-      ? tasks[current][1].replace('按 E', '点交互').replace('Q ', '干扰　')
-      : tasks[current][1];
+  const helper = english
+    ? hint
+        .replace('{use}', pressUse)
+        .replace('{pulse}', gamepad ? 'Press LB' : touch ? 'Tap Pulse' : 'Press Q')
+    : gamepad
+      ? hint.replace('按 E', '按 X').replace('Q ', 'LB ')
+      : touch
+        ? hint.replace('按 E', '点交互').replace('Q ', '干扰　')
+        : hint;
   text(helper, L, T + 65, 15);
-  if (kind === 'r') text('涌水　' + Math.ceil(game.flood) + ' s', L, T + 94, 21, danger, 'left', 700);
+  if (kind === 'r')
+    text(tr('涌水　', 'Flood  ') + Math.ceil(game.flood) + ' s', L, T + 94, 21, danger, 'left', 700);
   if ('ge'.includes(kind)) {
     const inside = distance(p, game.target) < (kind === 'g' ? 6.5 : 7.7);
     bar(L, T + 86, 230, 5, shadow);
     bar(L, T + 86, 230 * node.progress, 5, inside ? mint : orange);
     text(
-      (inside ? '已连接　' : '离开范围　') + Math.floor(node.progress * 100) + '%',
+      (inside ? tr('已连接　', 'Linked  ') : tr('离开范围　', 'Out of range  ')) +
+        Math.floor(node.progress * 100) +
+        '%',
       L,
       T + 112,
       15,
@@ -109,7 +160,8 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
   }
   const metaX = R - (touch ? 62 : 0);
   text('ARC  /  07      ' + clock(elapsed), metaX, T, 14, ice, 'right', 600);
-  if (game.busy) text('失控信号　' + pad(game.busy), metaX, T + 28, 15, orange, 'right');
+  if (game.busy)
+    text(tr('失控信号　', 'Rogue signals  ') + pad(game.busy), metaX, T + 28, 15, orange, 'right');
   const a = (p.yaw * 180) / PI;
   if (W > 950) {
     for (let i = Math.floor(a / 5) - 11; i <= Math.floor(a / 5) + 11; i++) {
@@ -282,7 +334,8 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
   if (boss) {
     const y = T + 57;
     text(
-      (map.index === 22 ? '缄默者 · 终型' : '缄默者') + (boss.shield ? '　/　清除护航机' : ''),
+      (map.index === 22 ? tr('缄默者 · 终型', 'Silencer Mk II') : tr('缄默者', 'Silencer')) +
+        (boss.shield ? tr('　/　清除护航机', '  /  Clear escorts') : ''),
       cx,
       y,
       16,
@@ -334,29 +387,45 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
     }
     if ('lt'.includes(kind) && distance(node, p) < 3 && !game.busy)
       tag(
-        (gamepad ? '[ X ]' : touch ? '交互' : '[ E ]') + (kind === 't' ? '　校准' : '　接通'),
+        (touch && !gamepad ? use : '[ ' + use + ' ]') +
+          (kind === 't' ? tr('　校准', '  Tune') : tr('　接通', '  Link')),
         cy + 76,
         mint
       );
     if (p.reload) {
       arc(cx, cy, 26, 1 - p.reload / guns[p.tool].reload, mint);
-      text('充能中', cx, cy + 46, 13, ice, 'center');
+      text(tr('充能中', 'Recharging'), cx, cy + 46, 13, ice, 'center');
     }
     if (p.tool === 1) arc(cx, cy, gap + 1, 1, '#e7ffff66', 1);
   } else {
     bar(cx - 203, cy - 92, 406, 184, '#041217ea');
-    text('相位校准　/　' + (tune.step + 1) + ' · 3', cx, cy - 58, 19, mint, 'center', 700);
+    text(
+      tr('相位校准　/　', 'Tune signal  /  ') + (tune.step + 1) + ' · 3',
+      cx,
+      cy - 58,
+      19,
+      mint,
+      'center',
+      700
+    );
     bar(cx - 162, cy - 6, 324, 12, '#355054');
     bar(cx - 35, cy - 12, 70, 24, '#58e6b3c0');
     bar(cx - 164 + tune.angle * 324, cy - 20, 4, 40, ice);
-    text('指针进入绿色区域时按 ' + (gamepad ? 'X' : touch ? '交互' : 'E'), cx, cy + 51, 16, ice, 'center');
+    text(
+      tr('指针进入绿色区域时按 ' + use, 'When the needle hits green, ' + pressUse),
+      cx,
+      cy + 51,
+      16,
+      ice,
+      'center'
+    );
   }
   const base = H - T;
   const health = p.health < 35 ? danger : ice;
   bar(L, base - 34, 25, 7, health);
   bar(L + 9, base - 43, 7, 25, health);
   text(pad(Math.ceil(p.health)), L + 36, base - 32, 32, health, 'left', 700);
-  text('护盾　' + Math.ceil(p.shield), L + 122, base - 27, 15, mint);
+  text(tr('护盾　', 'Shield  ') + Math.ceil(p.shield), L + 122, base - 27, 15, mint);
   bar(L, base - 2, 198, 6, shadow);
   bar(L, base - 2, p.health * 1.98, 6, health);
   for (let i = 0; i < 13; i++) bar(L + i * 15.4, base - 11, 13, 4, i < p.shield / 5 ? mint : shadow);
@@ -364,7 +433,7 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
     arc(L + 242, base - 19, 22, 1, shadow, 5);
     arc(L + 242, base - 19, 22, 1 - p.scan / 14, mint, 3);
     text(
-      p.scan ? Math.ceil(p.scan) : gamepad ? 'LB' : touch ? '波' : 'Q',
+      p.scan ? Math.ceil(p.scan) : gamepad ? 'LB' : touch ? tr('波', 'PLS') : 'Q',
       L + 242,
       base - 19,
       15,
@@ -378,15 +447,15 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
   text(g.label, R, base - 54, 14, mint, 'right', 700);
   text(pad(ammo), R - 52, base - 16, 44, ammo <= g.size * 0.23 ? orange : ice, 'right', 700);
   text('/ ' + pad(g.size), R, base - 11, 18, ice, 'right', 500);
-  if (game.btime > 0 && !tune) tag(game.banner, cy + 128, orange, 15);
+  if (game.btime > 0 && !tune) tag(missionBanner(game), cy + 128, orange, 15);
   else if (hints && time < 19 && map.index === 0 && !tune && !touch) {
     if (gamepad)
       tag(
         time < 6
-          ? '左摇杆 移动　·　右摇杆 观察'
+          ? tr('左摇杆 移动　·　右摇杆 观察', 'Left stick to move  ·  Right stick to look')
           : time < 12
-            ? 'RT 开火　·　LT 瞄准　·　RB 充能'
-            : 'Y 切换　·　LB 干扰　·　X 交互',
+            ? tr('RT 开火　·　LT 瞄准　·　RB 充能', 'RT  Fire  ·  LT  Aim  ·  RB  Recharge')
+            : tr('Y 切换　·　LB 干扰　·　X 交互', 'Y  Swap  ·  LB  Pulse  ·  X  Use'),
         cy + 128,
         ice,
         15
@@ -394,10 +463,13 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
     else
       tag(
         time < 6
-          ? 'WASD 移动　·　鼠标观察　·　Shift 冲刺'
+          ? tr('WASD 移动　·　鼠标观察　·　Shift 冲刺', 'WASD  Move  ·  Mouse  Look  ·  Shift  Sprint')
           : time < 12
-            ? '左键开火　·　右键瞄准　·　R 充能'
-            : '1 / 2 / 3 切换工具　·　Q 范围干扰',
+            ? tr(
+                '左键开火　·　右键瞄准　·　R 充能',
+                'Left click  Fire  ·  Right click  Aim  ·  R  Recharge'
+              )
+            : tr('1 / 2 / 3 切换工具　·　Q 范围干扰', '1 / 2 / 3  Swap tools  ·  Q  Scan & stun'),
         cy + 128,
         ice,
         15
@@ -405,21 +477,16 @@ function overlay(ctx, game, cam, elapsed, hints, touch, gamepad = false, softwar
   }
   const voiceTime = time - game.dialogueStart;
   if (voiceTime < 10 && !tune && (!touch || game.btime <= 0)) {
-    const [role, voice] = communications[game.dialogue],
-      speaker = radio[role];
-    // Keep clauses together instead of splitting a word at the centre.
-    const mid = voice.length / 2;
-    const stops = Array.from(voice.matchAll(/[，。！？]/g), (m) => m.index + 1).filter(
-      (i) => i >= mid - 5 && i <= mid + 5
-    );
-    const split = stops.sort((a, b) => abs(mid - a) - abs(mid - b))[0] || Math.ceil(mid);
-    const lines = voice.length > 24 ? [voice.slice(0, split), voice.slice(split)] : [voice];
+    const speaker = radio[communications[game.dialogue][0]][Number(english)];
+    const portrait = H > W;
+    const maxWidth = Math.min(portrait ? W * 0.8 : touch ? W * 0.36 - 32 : W * 0.54, english ? 560 : 410);
+    const { lines, width } = subtitleLayout(ctx, dialogueText(game.dialogue), maxWidth);
     ctx.globalAlpha = clamp((10 - voiceTime) * 2) * clamp(voiceTime * 6);
-    const y = H - (touch ? H * 0.31 : 110);
-    const width = Math.max(...lines.map((l) => l.length)) * 17 + 40;
-    bar(cx - width / 2, y - 33, width, 40 + lines.length * 24, '#020a0ebd');
-    text(speaker, cx, y - 14, 13, orange, 'center', 600);
-    lines.forEach((line, k) => text(line, cx, y + 11 + k * 24, 17, ice, 'center'));
+    const x = touch && !portrait ? W * 0.445 : cx;
+    const y = portrait ? H * 0.27 : H - (touch ? H * 0.31 : 110) - Math.max(0, lines.length - 2) * 12;
+    bar(x - width / 2 - 16, y - 33, width + 32, 40 + lines.length * 24, '#020a0ebd');
+    text(speaker, x, y - 14, 13, orange, 'center', 600);
+    lines.forEach((line, k) => text(line, x, y + 11 + k * 24, 17, ice, 'center', 500, width));
   }
   ctx.restore();
 }

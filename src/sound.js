@@ -208,7 +208,10 @@ function ambience(zone, channel, sr = 22050) {
   }
   return out;
 }
-const radioLines = communications.map((_, i) => 'assets/radio/' + pad(i + 1) + '.mp3');
+const radioLines = communications.map((_, i) => [
+  'assets/radio/' + pad(i + 1) + '.mp3',
+  'assets/radio/en-' + pad(i + 1) + '.mp3',
+]);
 class Mixer {
   constructor() {
     this.volume = 0.68;
@@ -314,13 +317,14 @@ class Mixer {
   }
   speak(index, gain, continuing = false) {
     this.stopRadio();
-    if (!continuing) this.voiceOffset = 0;
+    const sourceURL = radioLines[index][Number(english)];
+    if (!continuing || this.radioURL !== sourceURL) this.voiceOffset = 0;
     if (!this.ctx || !gain || this.voiceOffset >= 10) return;
     const ticket = this.voiceTicket,
       ctx = this.ctx;
-    if (this.radioIndex !== index) {
-      this.radioIndex = index;
-      this.recording = this.load(radioLines[index]).catch(() => null);
+    if (this.radioURL !== sourceURL) {
+      this.radioURL = sourceURL;
+      this.recording = this.load(sourceURL).catch(() => null);
     }
     this.recording.then((buffer) => {
       if (!buffer || this.voiceTicket !== ticket || this.voiceOffset >= buffer.duration) return;

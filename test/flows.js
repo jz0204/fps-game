@@ -132,6 +132,40 @@ for (const [t] of edit) {
   if (g) renderer.render(g, view, hand);
   filmOverlay(canvasMock, t + 0.21, c);
 }
+// The English HUD must resolve every sector name, task and line in both input layouts.
+$('language').onclick();
+check(english && loadProgress().settings.language === 1, 'language toggle');
+check(englishRadio.length === communications.length && englishRadio.every(Boolean), 'dialogue coverage');
+check(
+  sectorNames.length === route.length && englishChapters.length === chapters.length,
+  'chapter coverage'
+);
+check(
+  Object.keys(tasks).every((k) => englishTasks[k]?.length === 2),
+  'objective coverage'
+);
+const drawLabel = canvasMock.fillText;
+canvasMock.fillText = (value, ...args) => {
+  check(
+    value != null && !/[\p{Script=Han}]|undefined|\{use\}|\{pulse\}/u.test(value),
+    'untranslated label ' + value
+  );
+  drawLabel(value, ...args);
+};
+for (let i = 0; i < route.length; i++) {
+  const q = new Mission(i);
+  const cam = camera(eyeView(q), 1280, 720);
+  for (const node of q.map.nodes) {
+    overlay(canvasMock, q, cam, 80, true, false);
+    q.complete();
+  }
+  q.dialogue = route.length + 1 + i;
+  overlay(canvasMock, q, cam, 80, true, true);
+  q.tune = { angle: 0.5, step: 1 };
+  overlay(canvasMock, q, cam, 80, true, false, true);
+}
+for (let i = 1; i < passages.length; i++) passageOverlay(canvasMock, new Passage(i), 10);
+for (const [t] of edit) filmOverlay(canvasMock, t + 0.21, cut(t + 0.21));
 check(uploads && draws && types, 'empty loop');
 return {
   draws,

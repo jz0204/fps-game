@@ -7,21 +7,26 @@ import { withBrowser } from '../tools/browser.mjs';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const movie = 'dist/Echo-Below-Trailer.mp4';
 const source = await readFile(movie);
+const englishMovie = 'dist/Echo-Below-Trailer-EN.mp4';
 const script = await readFile('site/src/game.js', 'utf8');
 const assetPaths = new Set(
   Array.from(script.matchAll(/['"](assets\/[\w./-]+)\?v=[0-9a-f]{16}['"]/g), (m) => m[1])
 );
-assert.equal([...assetPaths].filter((name) => name.startsWith('assets/radio/')).length, 49);
+for (const prefix of ['', 'en-']) {
+  for (let i = 1; i <= 49; i++)
+    assert(assetPaths.has('assets/radio/' + prefix + String(i).padStart(2, '0') + '.mp3'));
+}
 assert(assetPaths.has('assets/equipment.bin'));
 for (const name of assetPaths) assert.deepEqual(await readFile('site/' + name), await readFile(name));
 const files = new Set();
 for (const path of await readdir('site', { recursive: true })) {
   if ((await stat('site/' + path)).isFile()) files.add(path.replaceAll('\\', '/'));
 }
-assert.deepEqual(files, new Set(['index.html', 'src/game.js', movie, ...assetPaths]));
+assert.deepEqual(files, new Set(['index.html', 'src/game.js', movie, englishMovie, ...assetPaths]));
 assert.deepEqual(await readFile('site/' + movie), source);
+assert.deepEqual(await readFile('site/' + englishMovie), await readFile(englishMovie));
 assert((await stat('site/index.html')).size < 32 * 1024);
-console.log('Publish directory contains only the game, its assets and the mastered MP4.');
+console.log('Publish directory contains only the game, its assets and both mastered MP4s.');
 
 await withBrowser(
   async (page, check, base) => {
@@ -61,6 +66,66 @@ await withBrowser(
     await page.locator('#home').waitFor({ state: 'visible' });
     await check();
     console.log('1080p movie playback, byte ranges, timeline, captions and return to menu passed.');
+
+    // A pre-language save should stay playable, even when opened from an English link.
+    await page.evaluate(() => {
+      const oldSave = JSON.parse(localStorage.getItem(storeKey));
+      delete oldSave.settings.language;
+      oldSave.index = oldSave.unlocked = 12;
+      localStorage.setItem(storeKey, JSON.stringify(oldSave));
+    });
+    await page.goto(base + '?lang=en');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await page.locator('#begin').textContent(), 'Continue');
+    assert.match(await page.locator('#status').textContent(), /Pressure Chamber/);
+    await page.locator('#showfilm').click();
+    await page.waitForFunction(() => !movie.hidden && movie.currentTime > 0.1);
+    assert.equal(await page.locator('#movie').getAttribute('src'), englishMovie);
+    assert(!(await requests()).some((url) => url.includes(movie)));
+    await page.locator('#toggleFilm').click();
+    await page.locator('#timeline').evaluate((el) => {
+      el.value = 4.25;
+      el.dispatchEvent(new Event('input'));
+    });
+    await page.waitForFunction(() => !movie.seeking && !caption.hidden);
+    assert.equal(await page.locator('#caption').textContent(), 'Recovery, do you copy?');
+    const desktopSize = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 640 });
+    const barFits = await page.locator('#filmbar').evaluate((el) => el.scrollWidth === el.clientWidth);
+    assert(barFits, 'English trailer controls overflow a narrow screen');
+    const download = page.waitForEvent('download');
+    await page.locator('#export').click();
+    const file = await download;
+    assert.equal(file.suggestedFilename(), 'Echo-Below-Trailer-EN.mp4');
+    assert.deepEqual(await readFile(await file.path()), await readFile(englishMovie));
+    await page.locator('#captions').click();
+    assert(await page.locator('#caption').isHidden());
+    await page.locator('#back').click();
+    await page.setViewportSize(desktopSize);
+    await page.locator('#language').click();
+    assert.equal(page.url(), base);
+    assert.equal(await page.locator('#begin').textContent(), '继续行动');
+    await page.locator('#language').click();
+    await page.reload();
+    assert.equal(await page.locator('h1').textContent(), 'ECHO BELOW');
+    await page.locator('#begin').click();
+    await page.waitForFunction(() => !!mixer.voiceSource && game.time > 0.1);
+    assert((await requests()).some((url) => url.includes('/radio/en-13.mp3')));
+    await page.keyboard.press('p');
+    const elapsed = await page.evaluate(() => game.time);
+    assert.match(await page.locator('#panel p').textContent(), /ecology team/i);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.locator('#opt-language').selectOption('0');
+    await page.locator('#panel .primary').click();
+    assert.equal(await page.locator('#panel h2').textContent(), '行动暂停');
+    assert.deepEqual(await page.evaluate(() => [game.time, game.map.index]), [elapsed, 12]);
+    await page.locator('#panel .primary').click();
+    await page.waitForFunction(() => !!mixer.voiceSource);
+    assert((await requests()).some((url) => url.includes('/radio/13.mp3')));
+    await check();
+    console.log(
+      'English deep link, captions, saved language, live voice swap and checkpoint compatibility passed.'
+    );
   },
   { site: true, manual: false, noGL: true, width: 1024, height: 576 }
 );

@@ -68,6 +68,8 @@ function node(tag = '') {
     style: {},
     add: noop,
     addEventListener: noop,
+    setAttribute: noop,
+    querySelectorAll: () => [],
     firstElementChild: { style: {} },
     append(...q) {
       this.children.push(...q);
@@ -83,6 +85,8 @@ function node(tag = '') {
   return n;
 }
 const document = {
+  documentElement: node(),
+  querySelectorAll: () => [],
   createElement: node,
   getElementById: (k) => (nodes[k] ||= node(k)),
   addEventListener: events,

@@ -16,39 +16,46 @@
 <div id="shell">
   <header>
     <svg viewBox="0 0 44 32" width="43" height="31" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 5h12l8 9 8-9h12M2 13h12l8 9 8-9h12M2 21h12l8 9 8-9h12"/></svg>
-    <span>ARC LIGHT　/　弧光海洋研究所</span><i></i><button id="fs" title="全屏">⛶</button>
+    <span>ARC LIGHT<span class="institute" data-en="　/　OCEANOGRAPHIC INSTITUTE">　/　弧光海洋研究所</span></span><i></i>
+    <button id="language" lang="en">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+      </svg><span data-en="简体中文">English</span>
+    </button>
+    <button id="fs" title="全屏">⛶</button>
   </header>
   <main id="home">
-    <div class="identity"><h1>沉潮</h1><div>ECHO BELOW</div></div>
+    <div class="identity"><h1 data-en="ECHO BELOW">沉潮</h1><div>ECHO BELOW</div></div>
     <nav>
       <button id="begin" class="primary">开始行动</button>
-      <button id="chapters">章节选择</button>
-      <button id="showfilm">观看预告片</button>
-      <button id="settings">设置与操作</button>
+      <button id="chapters" data-en="Chapters">章节选择</button>
+      <button id="showfilm" data-en="Watch Trailer">观看预告片</button>
+      <button id="settings" data-en="Settings">设置与操作</button>
     </nav>
   </main>
   <main id="panel" hidden></main>
   <footer><span id="status">正在接入海上平台…</span><span>64°12′ N　 17°43′ W</span></footer>
 </div>
-<video id="movie" hidden playsinline preload="none" data-movie="dist/Echo-Below-Trailer.mp4" aria-label="沉潮预告片"></video>
+<video id="movie" hidden playsinline preload="none" data-movie="dist/Echo-Below-Trailer.mp4" data-movie-en="dist/Echo-Below-Trailer-EN.mp4" aria-label="沉潮预告片"></video>
 <div id="caption" hidden></div>
 <section id="filmbar" hidden>
   <input type="range" id="timeline" aria-label="预告片播放进度" min="0" max="48" step="0.01" value="0" disabled>
-  <button id="back">返回</button>
-  <div><button id="toggleFilm" hidden>暂停</button><span id="recordState"></span><button id="captions" title="切换字幕语言">字幕　中</button></div>
-  <button id="export">导出 MP4</button>
+  <button id="back" data-en="Back">返回</button>
+  <div><button id="toggleFilm" data-en="Pause" hidden>暂停</button><span id="recordState"></span><button id="captions" title="切换字幕语言">字幕　中</button></div>
+  <button id="export" data-en="Export MP4">导出 MP4</button>
 </section>
 <button id="skip" hidden>跳过　›</button>
 <div id="touch" hidden>
   <span id="stick"><b></b></span>
-  <button data-k="use">交互</button><button data-k="jump">跳跃</button>
-  <button data-k="fire">开火</button><button data-k="swap">切换</button>
-  <button data-k="scan">干扰</button><button data-k="aim">瞄准</button>
-  <button data-k="pause">Ⅱ</button>
+  <button data-k="use" data-en="Use">交互</button><button data-k="jump" data-en="Jump">跳跃</button>
+  <button data-k="fire" data-en="Fire">开火</button><button data-k="swap" data-en="Swap">切换</button>
+  <button data-k="scan" data-en="Pulse">干扰</button><button data-k="aim" data-en="Aim">瞄准</button>
+  <button id="touchPause" data-k="pause" aria-label="暂停"></button>
 </div>
 <div id="error" hidden></div>
 <script src="src/route.js"></script>
 <script src="src/game.js"></script>
+<script src="src/language.js"></script>
 <script src="src/mesh.js"></script>
 <script src="src/equipment.js"></script>
 <script src="src/world.js"></script>

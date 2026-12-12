@@ -262,7 +262,21 @@ function filmOverlay(ctx, at, c) {
       ctx.fillRect(w * ((rand() + t * 0.007) % 1), h * ((rand() + t * 0.01) % 1), size, size);
     }
     ctx.globalAlpha = clamp(t * 3) * clamp((duration - t) * 1.83);
-    if (shot === 'title') {
+    if (english) {
+      if (shot === 'title') {
+        type('ECHO BELOW', y - h * 0.02, w * (0.068 + 0.003 * u), w * (0.011 + 0.004 * u), ice, 900);
+        type('ARC LIGHT STATION    /    NORTH ATLANTIC', y + h * 0.128, w * 0.01, w * 0.0035, mint);
+      } else {
+        type(
+          shot === 'ping' ? '13 LIFE SIGNS' : 'BRING THEM HOME',
+          y,
+          w * 0.034,
+          w * (0.006 + 0.002 * u),
+          ice
+        );
+        if (shot === 'ping') type('212 METERS BELOW', y + h * 0.1, w * 0.012, w * 0.005, mint);
+      }
+    } else if (shot === 'title') {
       type('沉潮', y - h * 0.047, w * (0.105 + 0.004 * u), w * (0.032 + 0.012 * u), ice, 900);
       type('ECHO BELOW', y + h * 0.119, w * 0.015, w * (0.011 + 0.002 * u), mint, 600);
       type('弧光站　／　北大西洋', y + h * 0.258, w * 0.0092, w * 0.0047, '#d8e1de', 500);
@@ -293,7 +307,7 @@ function filmOverlay(ctx, at, c) {
       ctx.fillStyle = ice;
       ctx.font = '600 ' + w * 0.017 + 'px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('弧光海上研究站', x, y);
+      ctx.fillText(tr('弧光海上研究站', 'ARC LIGHT RESEARCH STATION'), x, y);
       ctx.font = '500 ' + w * 0.009 + 'px monospace';
       ctx.fillText('NORTH ATLANTIC     64°12′ N    17°43′ W', x, y + h * 0.036);
       ctx.fillStyle = mint;

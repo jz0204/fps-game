@@ -537,17 +537,24 @@ function passageOverlay(ctx, journey, t) {
   ctx.fillStyle = mint;
   ctx.fillRect(L - 17 * unit, h * 0.692, 3 * unit, h * 0.128);
   text(code + '    /    ' + (end ? '18:12' : chapters[n][3]), L, h * 0.698, 15, 600, mint);
-  text(name, L, h * 0.751, 31, 700, ice);
-  text(depth, L, h * 0.806, 16, 500, ice);
+  text(tr(name, englishPassages[n][0]), L, h * 0.751, 31, 700, ice);
+  text(tr(depth, englishPassages[n][1]), L, h * 0.806, 16, 500, ice);
   if (!end && t > d * 0.55) {
     ctx.globalAlpha = alpha * clamp(t - d * 0.55);
     ctx.textAlign = 'right';
-    text('ACT  ' + pad(n + 1) + '     /     ' + chapters[n][1], w - L, h * 0.74, 16, 600, mint);
-    text(chapters[n][0], w - L, h * 0.798, 35, 750, ice);
+    text('ACT  ' + pad(n + 1) + tr('     /     ' + chapters[n][1], ''), w - L, h * 0.74, 16, 600, mint);
+    text(tr(chapters[n][0], chapters[n][1]), w - L, h * 0.798, 35, 750, ice);
   } else if (end) {
     ctx.globalAlpha = clamp((t - 0.8) * 2) * clamp(8.6 - t);
     ctx.textAlign = 'center';
-    text('林　「' + communications[route.length][1] + '」', w * 0.5, h * 0.94, 19, 600, ice);
+    text(
+      tr('林　「', 'Lin  “') + dialogueText(route.length) + tr('」', '”'),
+      w * 0.5,
+      h * 0.94,
+      19,
+      600,
+      ice
+    );
     ctx.globalAlpha = clamp(t - 8.9) * clamp(d - 1 - t);
     for (let i = 0; i < 13; i++) {
       ctx.fillStyle = t > 8.8 + i * 0.27 ? mint : '#abcdef3b';

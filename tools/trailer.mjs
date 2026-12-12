@@ -12,6 +12,8 @@ const html = readFileSync('index.html', 'utf8');
 const files = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g), (v) => v[1]).slice(0, -1);
 const script = files.map((f) => readFileSync(f, 'utf8')).join('\n');
 const { frames, rate } = Function(script + '\nreturn {frames:filmLength*filmRate,rate:filmRate}')();
+const dub = process.env.FILM_LANG === 'en';
+const outputMovie = 'dist/Echo-Below-Trailer' + (dub ? '-EN' : '') + '.mp4';
 const w = 1920,
   h = 1080,
   activeHeight = 804;
@@ -21,6 +23,7 @@ for (const f of files.filter((f) => !['src/sound.js', 'src/mp4.js'].includes(f))
 for (const m of script.matchAll(/'assets\/([^']+\.(?:png|jpg|bin))'/g))
   hash.update(readFileSync('assets/' + m[1]));
 hash.update(readFileSync(fileURLToPath(import.meta.url)));
+hash.update(dub ? 'en' : 'zh');
 const dir = process.env.FRAME_DIR || '.cache/film-' + hash.digest('hex').slice(0, 12);
 await mkdir(dir, { recursive: true });
 await mkdir('dist', { recursive: true });
@@ -33,7 +36,8 @@ if (!process.env.ENCODE_ONLY) {
   await withBrowser(
     async (page, check) => {
       await page.evaluate(
-        ([w, h, activeHeight]) => {
+        ([w, h, activeHeight, dub]) => {
+          english = dub;
           renderer.size(w, activeHeight);
           renderer.quality = 2;
           if (!renderer.surfaces) throw Error('Missing texture maps');
@@ -58,7 +62,7 @@ if (!process.env.ENCODE_ONLY) {
             return output.toDataURL('image/jpeg', 0.965).split(',')[1];
           };
         },
-        [w, h, activeHeight]
+        [w, h, activeHeight, dub]
       );
       let n = 0;
       for (const i of indices) {
@@ -82,7 +86,11 @@ if (!process.env.ENCODE_ONLY) {
 }
 if (!requested.length) {
   for (const i of indices) if (!existsSync(file(i))) throw Error('Missing frame ' + i);
-  const custom = process.env.FILM_AUDIO || ['.cache/master.wav', 'assets/echo-below.mp3'].find(existsSync);
+  const suffix = dub ? '-en' : '';
+  const custom =
+    process.env.FILM_AUDIO ||
+    ['.cache/master' + suffix + '.wav', 'assets/echo-below' + suffix + '.mp3'].find(existsSync);
+  if (dub && !custom) throw Error('Run FILM_LANG=en npm run score first');
   const audio = custom || dir + '/sound.f32';
   if (!custom) {
     const pcm = Function(script + '\nreturn soundtrack(48000)')();
@@ -118,9 +126,9 @@ if (!requested.length) {
       '-map',
       '3:s:0',
       '-metadata:s:a:0',
-      'language=zho',
+      dub ? 'language=eng' : 'language=zho',
       '-metadata:s:a:0',
-      'handler_name=普通话 / Mandarin · Stereo',
+      dub ? 'handler_name=English · Stereo' : 'handler_name=普通话 / Mandarin · Stereo',
       '-metadata:s:v:0',
       'handler_name=ECHO BELOW / Official Trailer',
       '-c:s',
@@ -164,7 +172,7 @@ if (!requested.length) {
       '-movflags',
       '+faststart',
       '-metadata',
-      'title=沉潮 / ECHO BELOW',
+      dub ? 'title=ECHO BELOW / Official Trailer' : 'title=沉潮 / ECHO BELOW',
       '-t',
       String(frames / rate),
       temp,
@@ -173,6 +181,6 @@ if (!requested.length) {
   );
   const [code] = await once(ff, 'close');
   if (code !== 0) throw Error('ffmpeg exited ' + code);
-  await rename(temp, 'dist/Echo-Below-Trailer.mp4');
-  console.log('Completed dist/Echo-Below-Trailer.mp4');
+  await rename(temp, outputMovie);
+  console.log('Completed ' + outputMovie);
 }

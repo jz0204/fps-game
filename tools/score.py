@@ -7,11 +7,13 @@ from scipy import signal
 from scipy.io import wavfile
 from pathlib import Path
 from functools import lru_cache
+import os
 import subprocess
 
 RATE, LENGTH = 48000, 48
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / ".cache" / "master.wav"
+ENGLISH = os.environ.get("FILM_LANG") == "en"
+OUT = ROOT / ".cache" / ("master-en.wav" if ENGLISH else "master.wav")
 OUT.parent.mkdir(exist_ok=True)
 rng = np.random.default_rng(78027)
 tau = np.pi * 2
@@ -311,6 +313,8 @@ for mark, at, level in [
     ("d", 26.18, 0.177),
     ("e", 39.85, 0.129),
 ]:
+    if ENGLISH:
+        mark = "en-" + mark
     audio = subprocess.check_output(
         [
             "ffmpeg",
@@ -371,7 +375,7 @@ subprocess.run(
         "libmp3lame",
         "-b:a",
         "192k",
-        str(ROOT / "assets" / "echo-below.mp3"),
+        str(ROOT / "assets" / ("echo-below-en.mp3" if ENGLISH else "echo-below.mp3")),
     ],
     check=True,
 )

@@ -1,6 +1,5 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const gameTitle = '沉潮 / ECHO BELOW';
 const storeKey = 'echo-below-v1';
 const defaultSave = {
   index: 0,
@@ -14,6 +13,7 @@ const defaultSave = {
   hits: 0,
   settings: {
     difficulty: 1,
+    language: 0,
     volume: 0.62,
     voice: 0.88,
     sensitivity: 1,
@@ -35,6 +35,7 @@ function loadProgress() {
     for (const key of ['kills', 'rounds', 'hits', 'seconds', 'downs']) s[key] = number(raw[key], 0, 0, 1e9);
     for (const [key, low, high] of [
       ['difficulty', 0, 2],
+      ['language', 0, 1],
       ['quality', 0, 3],
       ['lastTool', 0, 2],
       ['hints', 0, 1],
@@ -101,11 +102,53 @@ const controller = new PadInput();
 const display = $('scene'),
   hud = $('hud'),
   ctx = hud.getContext('2d');
+const staticLabels = Array.from(document.querySelectorAll('[data-en]'), (element) => [
+  element,
+  element.textContent,
+]);
+function applyLanguage() {
+  english = !!settings.language;
+  document.documentElement.lang = tr('zh-CN', 'en');
+  document.title = tr('沉潮　/　ECHO BELOW', 'ECHO BELOW');
+  for (const [element, zh] of staticLabels) element.textContent = tr(zh, element.dataset.en);
+  $('language').lang = tr('en', 'zh-CN');
+  $('fs').title = tr('全屏', 'Full screen');
+  $('fs').setAttribute('aria-label', $('fs').title);
+  $('movie').setAttribute('aria-label', tr('沉潮预告片', 'Echo Below trailer'));
+  $('timeline').setAttribute('aria-label', tr('预告片播放进度', 'Trailer timeline'));
+  $('touchPause').setAttribute('aria-label', tr('暂停', 'Pause'));
+  $('captions').title = tr('切换字幕语言', 'Change subtitles');
+  captionLanguage = settings.language;
+  captionLabel();
+}
+function switchLanguage(value) {
+  if (value !== settings.language) filmPCM = null;
+  settings.language = value;
+  applyLanguage();
+  save();
+  // If this was a shared language link, a reload should respect the new choice.
+  if (window.location?.search) {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('lang')) {
+      url.searchParams.delete('lang');
+      try {
+        window.history.replaceState(null, '', url);
+      } catch {}
+    }
+  }
+  if (mode === 'settings') {
+    options(settingsFrom);
+    $('opt-language').focus();
+  } else home();
+}
 function fail(error) {
   console.error(error);
   $('error').hidden = false;
   $('error').textContent =
-    '无法启动「沉潮」\n请使用已开启硬件加速的新版 Chrome 或 Edge。\n\n' + (error.message || error);
+    tr(
+      '无法启动「沉潮」\n请使用已开启硬件加速的新版 Chrome 或 Edge。\n\n',
+      'Unable to start Echo Below.\nTry a recent version of Chrome or Edge with hardware acceleration enabled.\n\n'
+    ) + (error.message || error);
 }
 function resize() {
   if (!renderer || exporting) return;
@@ -161,6 +204,7 @@ function screenMode(next) {
   hud.hidden = shell;
   $('shell').hidden = !shell;
   $('home').hidden = next !== 'home';
+  $('language').hidden = next !== 'home';
   $('panel').hidden = next === 'home';
   $('panel').innerHTML = '';
   $('touch').hidden = next !== 'play' || !touchActive;
@@ -179,17 +223,21 @@ function screenMode(next) {
   mixer.environment(zone);
   if (next !== 'play' && next !== 'transition') mixer.bed(next === 'film' ? '' : 'ambient');
   $('status').textContent =
-    (persistent ? '' : '仅本次会话　·　') +
+    (persistent ? '' : tr('仅本次会话　·　', 'Session only  ·  ')) +
     (progress.started
-      ? '上次记录　/　' +
+      ? tr('上次记录　/　', 'Last save  /  ') +
         pad(progress.index + 1) +
         '　' +
-        route[progress.index][0] +
+        sectorName(progress.index) +
         '　·　' +
         clock(progress.seconds)
-      : '单人战役　/　' + difficulty[settings.difficulty].name);
+      : tr('单人战役　/　', 'Campaign  /  ') + difficultyName(settings.difficulty));
   if (next === 'home')
-    $('begin').textContent = progress.finished ? '重新开始' : progress.started ? '继续行动' : '开始行动';
+    $('begin').textContent = progress.finished
+      ? tr('重新开始', 'Play Again')
+      : progress.started
+        ? tr('继续行动', 'Continue')
+        : tr('开始行动', 'Start Game');
 }
 function button(name, action, primary = false) {
   const b = document.createElement('button');
@@ -214,31 +262,48 @@ function home() {
 }
 function chooseChapter() {
   screenMode('chapters');
-  panel('CAMPAIGN　/　航行记录', '章节选择');
+  panel(tr('CAMPAIGN　/　航行记录', 'CAMPAIGN'), tr('章节选择', 'Chapters'));
   chapters.forEach(([title, en], i) => {
     const ok = i * 4 <= progress.unlocked;
-    button(pad(i + 1) + '　' + title + (ok ? '　·　' + en : '　·　未解锁'), () =>
-      confirmStart(i * 4)
-    ).disabled = !ok;
+    const label = tr(title + (ok ? '　·　' + en : '　·　未解锁'), en + (ok ? '' : '  ·  Locked'));
+    button(pad(i + 1) + '　' + label, () => confirmStart(i * 4)).disabled = !ok;
   });
-  button('返回', home);
+  button(tr('返回', 'Back'), home);
 }
 function confirmStart(index) {
   if (!progress.started) return start(index, true);
   screenMode('confirm');
-  panel('CAMPAIGN　/　检查点', '从这里开始？', '将替换当前任务进度，保留已解锁的章节和设置。');
-  button('开始　·　' + route[index][0], () => start(index, true), true);
-  button('取消', home);
+  panel(
+    tr('CAMPAIGN　/　检查点', 'CAMPAIGN  /  CHECKPOINT'),
+    tr('从这里开始？', 'Start here?'),
+    tr(
+      '将替换当前任务进度，保留已解锁的章节和设置。',
+      'This replaces your current checkpoint. Your unlocked chapters and settings will carry over.'
+    )
+  );
+  button(tr('开始　·　', 'Start  ·  ') + sectorName(index), () => start(index, true), true);
+  button(tr('取消', 'Cancel'), home);
 }
 function credits() {
   const from = settingsFrom;
   screenMode('credits');
-  panel('ECHO BELOW　/　制作资料', '声音与影像');
+  panel(tr('ECHO BELOW　/　制作资料', 'ECHO BELOW  /  CREDITS'), tr('声音与影像', 'Sound & Visuals'));
   const info = document.createElement('div');
   info.className = 'attribution';
-  info.innerHTML = `<p>弧光站、机械角色、镜头与乐曲为本作设计。冰川远景使用生成式图像。天空、地表与工业设备取自 <a href="https://polyhaven.com/license">Poly Haven · CC0</a>。</p>
-    <p>岚与林使用 Kokoro 1.1 中文合成语音，由 sherpa-onnx 生成。游戏可离线运行。</p>
-    <p>脚步声根据 <a href="https://opengameart.org/content/footsteps-on-different-surfaces">Footsteps on different surfaces · congusbongus</a> 选段、调整音量与淡出并转码。素材按 <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> 授权。</p>
+  const textures = '<a href="https://polyhaven.com/license">Poly Haven · CC0</a>';
+  const steps =
+    '<a href="https://opengameart.org/content/footsteps-on-different-surfaces">Footsteps on different surfaces · congusbongus</a>';
+  const license = '<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>';
+  info.innerHTML =
+    tr(
+      `<p>弧光站、机械角色、镜头与乐曲为本作设计。冰川远景使用生成式图像。天空、地表与工业设备取自 ${textures}。</p>
+    <p>岚与林的中英文合成语音使用 Kokoro 和 sherpa-onnx 生成。游戏可离线运行。</p>
+    <p>脚步声根据 ${steps} 选段、调整音量与淡出并转码。素材按 ${license} 授权。</p>`,
+      `<p>Arc Light Station, the machines, cinematography and score were created for Echo Below. The distant glacier uses a generated image. Sky, surfaces and equipment from ${textures}.</p>
+    <p>Lan and Lin speak Mandarin and English using synthetic voices generated with Kokoro and sherpa-onnx. The campaign runs offline.</p>
+    <p>Excerpts from ${steps} were trimmed, mixed, faded and converted under ${license}.</p>`
+    ) +
+    `
     <p><a href="https://freesound.org/people/Eelke/sounds/462598/">fboots on aluminum ladder 01 · Eelke</a><br>
     <a href="https://freesound.org/people/EminYILDIRIM/sounds/608663/">Water Footsteps · EminYILDIRIM</a><br>
     <a href="https://freesound.org/people/swuing/sounds/38873/">footstep-concrete.wav · swuing</a><br>
@@ -248,13 +313,15 @@ function credits() {
     link.rel = 'noopener noreferrer';
   }
   $('panel').append(info);
-  button('返回', () => options(from), true);
+  button(tr('返回', 'Back'), () => options(from), true);
   $('panel').scrollTop = 0;
 }
 function options(from) {
   settingsFrom = from;
   screenMode('settings');
-  panel('SYSTEM　/　系统', '设置与操作');
+  panel(tr('SYSTEM　/　系统', 'SYSTEM'), tr('设置与操作', 'Settings & Controls'));
+  const qualityLabels = tr(['性能', '平衡', '高', '超高'], ['Performance', 'Balanced', 'High', 'Ultra']);
+  const toggles = tr(['关', '开'], ['Off', 'On']);
   const grid = document.createElement('div');
   grid.className = 'option-grid';
   $('panel').append(grid);
@@ -265,8 +332,8 @@ function options(from) {
     if (!output.firstElementChild) output.append(stats);
     stats.textContent =
       (renderer.software && !renderer.quality
-        ? '软件渲染'
-        : ['性能', '平衡', '高', '超高'][renderer.quality]) +
+        ? tr('软件渲染', 'Software')
+        : qualityLabels[renderer.quality]) +
       '　·　' +
       renderer.main.w +
       ' × ' +
@@ -288,6 +355,7 @@ function options(from) {
     row.append(elem);
     grid.append(row);
     elem.oninput = () => {
+      if (key === 'language') return switchLanguage(Number(elem.value));
       settings[key] = Number(elem.value);
       mixer.setVolume(settings.volume);
       if (['quality', 'exposure', 'adaptive', 'reduceMotion'].includes(key)) {
@@ -303,37 +371,46 @@ function options(from) {
     };
   };
   input(
-    '难度 · 下一区域生效',
+    tr('难度 · 下一区域生效', 'Difficulty · next area'),
     'difficulty',
     0,
     2,
     1,
-    difficulty.map((a) => a.name)
+    difficulty.map((_, i) => difficultyName(i))
   );
-  input('总音量', 'volume', 0, 1, 0.01);
-  input('渲染质量', 'quality', 0, 3, 1, ['性能', '平衡', '高', '超高']);
-  input('无线电语音', 'voice', 0, 1, 0.01);
-  input('按设备调整画质', 'adaptive', 0, 1, 1, ['关', '开']);
-  input('视角灵敏度', 'sensitivity', 0.22, 2.4, 0.02);
-  input('减少镜头晃动', 'reduceMotion', 0, 1, 1, ['关', '开']);
-  input('曝光', 'exposure', 0.65, 1.7, 0.025);
-  input('操作提示', 'hints', 0, 1, 1, ['关', '开']);
+  input(tr('语言', 'Language'), 'language', 0, 1, 1, ['简体中文', 'English']);
+  input(tr('渲染质量', 'Quality'), 'quality', 0, 3, 1, qualityLabels);
+  input(tr('总音量', 'Master volume'), 'volume', 0, 1, 0.01);
+  input(tr('按设备调整画质', 'Auto quality'), 'adaptive', 0, 1, 1, toggles);
+  input(tr('无线电语音', 'Radio volume'), 'voice', 0, 1, 0.01);
+  input(tr('减少镜头晃动', 'Reduce motion'), 'reduceMotion', 0, 1, 1, toggles);
+  input(tr('视角灵敏度', 'Look sensitivity'), 'sensitivity', 0.22, 2.4, 0.02);
+  input(tr('操作提示', 'Control hints'), 'hints', 0, 1, 1, toggles);
+  input(tr('曝光', 'Exposure'), 'exposure', 0.65, 1.7, 0.025);
   const creditLink = document.createElement('button');
-  creditLink.textContent = '制作与许可　↗';
+  creditLink.textContent = tr('制作与许可　→', 'Credits & licenses  →');
   creditLink.onclick = credits;
-  grid.append(output);
+  $('panel').append(output);
   updateMode();
   output.append(creditLink);
   const keys = document.createElement('p');
   keys.className = 'keys';
   keys.textContent = touchActive
-    ? '左侧拖动移动，右侧滑动观察，推满摇杆冲刺。\n请横屏游玩，点击圆形按钮操作。'
-    : 'WASD 移动　Shift 冲刺　空格 跳跃　C 蹲伏\n鼠标左键 开火　右键 瞄准　R 充能　1–3 或滚轮 切换\nE 交互　Q 干扰与扫描　Esc / P 暂停　F 全屏\n若浏览器未锁定鼠标，可拖动视角，或使用方向键观察、J 开火、K 瞄准。';
+    ? tr(
+        '左侧拖动移动，右侧滑动观察，推满摇杆冲刺。\n请横屏游玩，点击圆形按钮操作。',
+        'Play in landscape. Drag on the left to move and swipe on the right to look.\nPush the stick all the way to sprint. Tap the round buttons to act.'
+      )
+    : tr(
+        'WASD 移动　Shift 冲刺　空格 跳跃　C 蹲伏\n鼠标左键 开火　右键 瞄准　R 充能　1–3 或滚轮 切换\nE 交互　Q 干扰与扫描　Esc / P 暂停　F 全屏\n若浏览器未锁定鼠标，可拖动视角，或使用方向键观察、J 开火、K 瞄准。',
+        'WASD  Move　 Shift  Sprint　 Space  Jump　 C  Crouch\nLeft click  Fire　 Right click  Aim　 R  Recharge　 1–3 / Wheel  Swap\nE  Use　 Q  Scan & stun　 Esc / P  Pause　 F  Full screen\nMouse unlocked? Drag or use arrow keys to look. J to fire, K to aim.'
+      );
   if (controller.active)
-    keys.textContent =
-      '左摇杆 移动　按左摇杆 冲刺　右摇杆 观察　A 跳跃　B 蹲伏\nRT 开火　LT 瞄准　RB 充能　Y 切换　LB 干扰　X 交互\n方向键 选择或调整　A 确认　B 返回　菜单键 暂停';
+    keys.textContent = tr(
+      '左摇杆 移动　按左摇杆 冲刺　右摇杆 观察　A 跳跃　B 蹲伏\nRT 开火　LT 瞄准　RB 充能　Y 切换　LB 干扰　X 交互\n方向键 选择或调整　A 确认　B 返回　菜单键 暂停',
+      'Left stick  Move　 L3  Sprint　 Right stick  Look　 A  Jump　 B  Crouch\nRT  Fire　 LT  Aim　 RB  Recharge　 Y  Swap　 LB  Pulse　 X  Use\nD-pad  Navigate or adjust　 A  Select　 B  Back　 Menu  Pause'
+    );
   $('panel').append(keys);
-  button('返回', from === 'paused' ? pause : from === 'dead' ? deathPanel : home, true);
+  button(tr('返回', 'Back'), from === 'paused' ? pause : from === 'dead' ? deathPanel : home, true);
   $('panel').scrollTop = 0;
 }
 function start(index, fresh = false) {
@@ -365,20 +442,23 @@ function resume() {
   lock();
   mixer.init();
   acc = 0;
-  if (game.time - game.dialogueStart < 10) mixer.speak(game.dialogue, settings.voice, true);
+  if (game.time - game.dialogueStart < 10) {
+    if (mixer.radioURL !== radioLines[game.dialogue][settings.language]) game.dialogueStart = game.time;
+    mixer.speak(game.dialogue, settings.voice, true);
+  }
 }
 function pause() {
   if (!game) return;
   screenMode('paused');
   panel(
-    'PAUSED　/　' + pad(game.map.index + 1) + '　' + game.map.title,
-    '行动暂停',
-    communications[game.dialogue][1]
+    tr('PAUSED　/　', 'SECTOR  /  ') + pad(game.map.index + 1) + '　' + sectorName(game.map.index),
+    tr('行动暂停', 'Paused'),
+    dialogueText(game.dialogue)
   );
-  button('继续行动', resume, true);
-  button('重新挑战本区', () => start(game.map.index));
-  button('设置与操作', () => options('paused'));
-  button('回到主菜单', home);
+  button(tr('继续行动', 'Resume'), resume, true);
+  button(tr('重新挑战本区', 'Restart Area'), () => start(game.map.index));
+  button(tr('设置与操作', 'Settings'), () => options('paused'));
+  button(tr('回到主菜单', 'Main Menu'), home);
 }
 function outcome() {
   const { state, map, time, kills, shots, hits } = game;
@@ -398,13 +478,18 @@ function deathPanel() {
   const map = game.map;
   screenMode('dead');
   panel(
-    'SIGNAL LOST　/　连接中断',
-    '失去信号',
-    '检查点　·　' + map.title + '\n护盾在停止受损五秒后开始恢复。留意绿色补给箱和充能中的干扰波。'
+    tr('SIGNAL LOST　/　连接中断', 'ARC LIGHT  /  LINK OFFLINE'),
+    tr('失去信号', 'Signal Lost'),
+    tr('检查点　·　', 'Checkpoint  ·  ') +
+      sectorName(map.index) +
+      tr(
+        '\n护盾在停止受损五秒后开始恢复。留意绿色补给箱和充能中的干扰波。',
+        '\nYour shield starts recovering after five seconds without damage. Look for green supply crates and watch your pulse cooldown.'
+      )
   );
-  button('从本区重试', () => start(map.index), true);
-  button('设置与操作', () => options('dead'));
-  button('返回主菜单', home);
+  button(tr('从本区重试', 'Retry Area'), () => start(map.index), true);
+  button(tr('设置与操作', 'Settings'), () => options('dead'));
+  button(tr('返回主菜单', 'Main Menu'), home);
   return;
 }
 function nextArea(map) {
@@ -426,7 +511,11 @@ function beginPassage(number) {
   mixer.bed('ambient');
   if (passage) {
     $('skip').hidden = false;
-    $('skip').textContent = controller.active ? 'A　/　跳过' : touchActive ? '跳过　›' : '空格　/　跳过';
+    $('skip').textContent = controller.active
+      ? tr('A　/　跳过', 'A  /  Skip')
+      : touchActive
+        ? tr('跳过　›', 'Skip  ›')
+        : tr('空格　/　跳过', 'Space  /  Skip');
     mixer.play(number === 6 ? 'finish' : 'swell', 0.58);
   }
 }
@@ -438,23 +527,23 @@ function finishPassage() {
     screenMode('ending');
     mixer.play('link');
     panel(
-      'TRANSMISSION RECEIVED　/　接收到回信',
-      '十三人，全员抵达。',
-      '林　「' +
-        communications[route.length][1] +
-        '」\n\n行动时长　' +
+      tr('TRANSMISSION RECEIVED　/　接收到回信', 'TRANSMISSION RECEIVED'),
+      tr('十三人，全员抵达。', 'All thirteen are safe.'),
+      tr('林　「', 'Lin  “') +
+        dialogueText(route.length) +
+        tr('」\n\n行动时长　', '”\n\nMission time  ') +
         clock(progress.seconds) +
-        '　　失联　' +
+        tr('　　失联　', '　　Signal losses  ') +
         progress.downs +
-        ' 次\n清除机器　' +
+        tr(' 次\n清除机器　', '\nMachines cleared  ') +
         progress.kills +
-        '　　命中率　' +
+        tr('　　命中率　', '　　Accuracy  ') +
         Math.round((100 * progress.hits) / Math.max(1, progress.rounds)) +
         '%'
     );
-    button('观看预告片', playFilm, true);
-    button('章节选择', chooseChapter);
-    button('回到主菜单', home);
+    button(tr('观看预告片', 'Watch Trailer'), playFilm, true);
+    button(tr('章节选择', 'Chapters'), chooseChapter);
+    button(tr('回到主菜单', 'Main Menu'), home);
     return;
   }
   start(progress.index);
@@ -485,8 +574,9 @@ function drawTransition() {
   const w = hud.width,
     h = hud.height,
     i = progress.index;
-  const title = route[i][0],
-    chapter = chapters[i >> 2];
+  const title = sectorName(i),
+    chapter = chapters[i >> 2],
+    details = tr([chapter[2], chapter[4]], englishChapters[i >> 2]);
   ctx.save();
   ctx.fillStyle = '#050e12';
   ctx.fillRect(0, 0, w, h);
@@ -497,12 +587,13 @@ function drawTransition() {
   ctx.fillText('ACT ' + pad((i >> 2) + 1) + '　/　' + chapter[1], w * 0.5, h * 0.409);
   ctx.fillStyle = ice;
   ctx.font = 'bold ' + h * 0.072 + 'px sans-serif';
-  ctx.fillText(pad(i + 1) + '　' + title, w * 0.5, h * 0.527);
+  ctx.fillText(pad(i + 1) + '　' + title, w * 0.5, h * 0.527, w * 0.9);
   ctx.font = h * 0.022 + 'px sans-serif';
-  ctx.fillText(i % 4 ? chapter[2] : chapter[4], w * 0.5, h * 0.604);
+  ctx.fillText(details[i % 4 ? 0 : 1], w * 0.5, h * 0.604, w * 0.9);
   ctx.restore();
 }
 const movie = $('movie');
+const moviePath = () => tr(movie.dataset.movie, movie.dataset.movieEn);
 let filmRequest = 0,
   nativeFilm = false,
   filmCursor = 0,
@@ -518,9 +609,14 @@ function showTime(t) {
   timeline.value = t;
   $('recordState').textContent = clock(t) + '　/　' + clock(filmLength);
 }
+function captionLabel() {
+  $('captions').textContent = tr(['字幕　中', 'CC　EN', '字幕　关'], ['CC  ZH', 'CC  EN', 'CC  Off'])[
+    captionLanguage
+  ];
+}
 function changeCaptions() {
   captionLanguage = (captionLanguage + 1) % 3;
-  $('captions').textContent = ['字幕　中', 'CC　EN', '字幕　关'][captionLanguage];
+  captionLabel();
   if (!exporting) showTime(nativeFilm ? movie.currentTime : filmCursor);
 }
 function setFilmClock(t, paused) {
@@ -537,7 +633,7 @@ function setFilmClock(t, paused) {
     filmAudio.connect(mixer.master);
     filmAudio.start(0, t);
   }
-  $('toggleFilm').textContent = paused ? '继续' : '暂停';
+  $('toggleFilm').textContent = paused ? tr('继续', 'Resume') : tr('暂停', 'Pause');
   showTime(t);
 }
 timeline.oninput = () => {
@@ -578,10 +674,10 @@ movie.onended = () => {
   if (mode === 'film' && nativeFilm) home();
 };
 movie.onpause = () => {
-  $('toggleFilm').textContent = '继续';
+  $('toggleFilm').textContent = tr('继续', 'Resume');
 };
 movie.onplay = () => {
-  $('toggleFilm').textContent = '暂停';
+  $('toggleFilm').textContent = tr('暂停', 'Pause');
 };
 movie.onclick = toggleFilm;
 async function playFilm() {
@@ -592,17 +688,17 @@ async function playFilm() {
   filmCursor = 0;
   timeline.value = 0;
   $('captions').disabled = false;
-  $('recordState').textContent = '正在接收信号…';
+  $('recordState').textContent = tr('正在接收信号…', 'Receiving signal…');
   $('toggleFilm').hidden = true;
   $('export').disabled = true;
-  $('export').textContent = '下载 MP4';
+  $('export').textContent = tr('下载 MP4', 'Download MP4');
   mixer.init();
   // The full package plays the exact mastered movie, even with software graphics.
   // A single standalone game file can still replay and export the in-engine edit.
   if (movie.canPlayType?.('video/mp4; codecs="avc1.640028, mp4a.40.2"')) {
     nativeFilm = true;
     movie.volume = settings.volume;
-    movie.src = movie.dataset.movie;
+    movie.src = moviePath();
     try {
       await movie.play();
       if (mode !== 'film' || ticket !== filmRequest) return;
@@ -619,15 +715,18 @@ async function playFilm() {
     }
   }
   if (mixer.ctx && !filmPCM) {
+    let score;
     try {
-      filmPCM = await mixer.load('assets/echo-below.mp3');
+      score = await mixer.load(tr('assets/echo-below.mp3', 'assets/echo-below-en.mp3'));
     } catch {
-      filmPCM = mixer.buffer(soundtrack(24000), 24000);
+      score = mixer.buffer(soundtrack(24000), 24000);
     }
+    if (ticket !== filmRequest) return;
+    filmPCM = score;
   }
   if (mode !== 'film' || ticket !== filmRequest) return;
   $('export').disabled = false;
-  $('export').textContent = '导出 MP4';
+  $('export').textContent = tr('导出 MP4', 'Export MP4');
   film = new Film();
   timeline.disabled = false;
   $('toggleFilm').hidden = false;
@@ -653,7 +752,7 @@ function showFilm(now) {
 }
 function downloadMovie(url) {
   const a = document.createElement('a');
-  a.download = 'Echo-Below-Trailer.mp4';
+  a.download = moviePath().split('/').pop();
   a.href = url;
   document.body.append(a);
   a.click();
@@ -678,15 +777,18 @@ async function saveTrailer() {
     filmAudio.stop();
     filmAudio = null;
   }
-  $('export').textContent = '取消';
-  $('recordState').textContent = '准备导出…';
+  $('export').textContent = tr('取消', 'Cancel');
+  $('recordState').textContent = tr('准备导出…', 'Preparing export…');
   $('back').disabled = true;
   try {
     const result = await exportFilm(
       renderer,
       (ratio, surface) => {
         ctx.drawImage(surface, 0, 0, hud.width, hud.height);
-        $('recordState').textContent = ratio < 1 ? '渲染中　' + Math.floor(ratio * 100) + '%' : '正在混音…';
+        $('recordState').textContent =
+          ratio < 1
+            ? tr('渲染中　', 'Rendering  ') + Math.floor(ratio * 100) + '%'
+            : tr('正在混音…', 'Mixing audio…');
       },
       () => cancelExport,
       settings.quality >= 2,
@@ -699,7 +801,12 @@ async function saveTrailer() {
     }
   } catch (err) {
     console.error(err);
-    alert('导出失败。请使用新版 Chrome 并开启硬件加速。\n' + err.message);
+    alert(
+      tr(
+        '导出失败。请使用新版 Chrome 并开启硬件加速。\n',
+        'Export failed. Try the latest Chrome with hardware acceleration enabled.\n'
+      ) + err.message
+    );
   } finally {
     exporting = false;
     resize();
@@ -722,6 +829,7 @@ action('begin', () => (progress.finished ? confirmStart(0) : start(progress.inde
 action('chapters', chooseChapter);
 action('showfilm', playFilm);
 action('settings', () => options('home'));
+action('language', () => switchLanguage(1 - settings.language));
 action('fs', setFullscreen);
 action('captions', changeCaptions);
 action('skip', finishPassage);
@@ -791,6 +899,7 @@ function controllerFrame() {
   const items = Array.from(
     $(mode === 'home' ? 'home' : 'panel').querySelectorAll('button:enabled,select,input')
   );
+  if (mode === 'home') items.push($('language'));
   if (!items.length) return;
   const index = items.indexOf(document.activeElement);
   if (hit(12) || hit(13)) {
@@ -1103,6 +1212,12 @@ display.addEventListener('webglcontextrestored', () => {
   if (mode === 'home') $('cover').hidden = !needsStill();
 });
 try {
+  const requested = new URLSearchParams(window.location?.search).get('lang');
+  if (requested === 'en' || requested === 'zh') {
+    settings.language = Number(requested === 'en');
+    save();
+  }
+  applyLanguage();
   $('cover').src = 'assets/title.jpg';
   installRenderer();
   mixer.setVolume(settings.volume);

@@ -28,6 +28,8 @@ class SoftwareScene {
     // Only the lower resolution base colour maps are needed on this path.
     this.tiles = [];
     this.skylines = [];
+    this.skies = null;
+    this.cameraCache = null;
     if (!images) return;
     try {
       const steel = this.read(images.blueSheet, 256, 256),
@@ -284,7 +286,7 @@ class SoftwareScene {
       h = this.height,
       px = this.packed,
       z = this.depth;
-    if (light.inside || !this.skies) {
+    if (light.inside || !this.skies?.[+dusk] || !this.snow) {
       const [r, g, b] = this.fog,
         fog = 0xff000000 | (b << 16) | (g << 8) | (r | 0);
       for (let j = 0; j < z.length; j++) if (!z[j]) px[j] = fog;
