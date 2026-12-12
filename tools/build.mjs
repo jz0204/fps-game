@@ -1,4 +1,5 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, open } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const html = await readFile('index.html', 'utf8');
@@ -20,9 +21,7 @@ const pattern = /(['"])(assets\/[\w./-]+\.(?:jpg|png|mp3|bin))\1/g;
 const raw = scripts.join('\n');
 const assets = new Map();
 for (const [, , path] of raw.matchAll(pattern)) {
-  const uri =
-    'data:' + mime[path.split('.').pop()] + ';base64,' + (await readFile(path)).toString('base64');
-  assets.set(path, uri);
+  if (!assets.has(path)) assets.set(path, await readFile(path));
 }
 if (
   !assets.has('assets/title.jpg') ||
@@ -30,14 +29,59 @@ if (
   Array.from(assets.keys()).filter((p) => p.startsWith('assets/radio/')).length !== count
 )
   throw Error('Incomplete game bundle');
-const bundle = raw.replace(pattern, (_, quote, path) => quote + assets.get(path) + quote);
-// The mastered movie can sit next to the HTML. All required game resources are inline.
-const output = html
-  .replace('data-movie="dist/', 'data-movie="')
-  .replace('<link href="style.css" rel="stylesheet">', () => '<style>\n' + css + '\n</style>')
-  .replace(/<script src=[\s\S]+<\/script>/, () => '<script>\n(()=>{\n' + bundle + '\n})();\n</script>');
-await mkdir('dist', { recursive: true });
-await writeFile('dist/Echo-Below.html', output);
-console.log(
-  'Bundled ' + assets.size + ' assets into standalone game, ' + Buffer.byteLength(output) + ' bytes'
-);
+const inlineStyle = (source) =>
+  source.replace('<link href="style.css" rel="stylesheet">', () => '<style>\n' + css + '\n</style>');
+
+async function standalone() {
+  const bundle = raw.replace(pattern, (_, quote, path) => {
+    const type = mime[path.split('.').pop()];
+    return quote + 'data:' + type + ';base64,' + assets.get(path).toString('base64') + quote;
+  });
+  const output = inlineStyle(html)
+    .replace('data-movie="dist/', 'data-movie="')
+    .replace(/<script src=[\s\S]+<\/script>/, () => '<script>\n(()=>{\n' + bundle + '\n})();\n</script>');
+  await mkdir('dist', { recursive: true });
+  await writeFile('dist/Echo-Below.html', output);
+  console.log(
+    'Bundled ' + assets.size + ' assets into standalone game, ' + Buffer.byteLength(output) + ' bytes'
+  );
+}
+
+// Keep the Vercel output separate from development files and offline exports.
+// Version the cacheable assets so a new build can replace just the changed files.
+async function site() {
+  const movie = html.match(/data-movie="(dist\/[\w-]+\.mp4)"/)?.[1];
+  if (!movie) throw Error('Missing trailer path');
+  const video = await open(movie);
+  try {
+    const { buffer } = await video.read(Buffer.alloc(12), 0, 12, 0);
+    if (buffer.toString('ascii', 4, 8) !== 'ftyp') throw Error('Expected an MP4, check the Git checkout');
+  } finally {
+    await video.close();
+  }
+
+  const url = (path, content) =>
+    path + '?v=' + createHash('sha256').update(content).digest('hex').slice(0, 16);
+  const paths = new Map();
+  for (const [path, content] of assets) {
+    if (!/^assets\/(?:radio\/)?[\w-]+\.(?:jpg|png|mp3|bin)$/.test(path))
+      throw Error('Unexpected asset ' + path);
+    paths.set(path, url(path, content));
+  }
+  const js = raw.replace(pattern, (_, quote, path) => quote + paths.get(path) + quote);
+  const output = inlineStyle(html)
+    .replace(
+      '</head>',
+      '<link rel="preload" as="image" href="' + paths.get('assets/title.jpg') + '">\n</head>'
+    )
+    .replace(/<script src=[\s\S]+<\/script>/, '<script src="' + url('src/game.js', js) + '"></script>');
+  for (const dir of ['assets/radio', 'src', 'dist']) await mkdir('site/' + dir, { recursive: true });
+  for (const [path, content] of assets) await writeFile('site/' + path, content);
+  await copyFile(movie, 'site/' + movie);
+  await writeFile('site/src/game.js', js);
+  await writeFile('site/index.html', output);
+  console.log('Built site/index.html, one game script, ' + assets.size + ' assets and ' + movie);
+}
+
+if (process.argv.includes('--site')) await site();
+else await standalone();

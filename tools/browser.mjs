@@ -5,9 +5,17 @@ import { once } from 'node:events';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export async function withBrowser(
   callback,
-  { standalone = false, width = 1280, height = 720, manual = true, noGL = false, touch = false } = {}
+  {
+    standalone = false,
+    site = false,
+    width = 1280,
+    height = 720,
+    manual = true,
+    noGL = false,
+    touch = false,
+  } = {}
 ) {
-  const server = createGameServer();
+  const server = createGameServer(site ? 'site' : undefined);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = 'http://127.0.0.1:' + server.address().port + '/';
@@ -38,7 +46,7 @@ export async function withBrowser(
           return 1;
         };
       });
-    await page.goto(base + (standalone ? 'dist/Echo-Below.html' : 'index.html'));
+    await page.goto(base + (site ? '' : standalone ? 'dist/Echo-Below.html' : 'index.html'));
     if (!standalone)
       await page.evaluate(async () => {
         if (typeof renderer !== 'undefined' && renderer) await renderer.ready;

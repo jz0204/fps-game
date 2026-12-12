@@ -1,4 +1,6 @@
 node_modules/
+/site/
+.vercel/
 .cache/
 .DS_Store
 *.log

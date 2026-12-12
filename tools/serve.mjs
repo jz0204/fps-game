@@ -26,7 +26,7 @@ function offsets(header, size) {
   const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
   return start <= end ? { start, end } : null;
 }
-export function createGameServer() {
+export function createGameServer(directory = root) {
   return createServer(async (req, res) => {
     if (!['HEAD', 'GET'].includes(req.method)) {
       res.writeHead(405, { Allow: 'GET, HEAD' });
@@ -40,7 +40,7 @@ export function createGameServer() {
       res.end();
       return;
     }
-    const file = resolve(root, path);
+    const file = resolve(directory, path);
     try {
       const info = await stat(file);
       if (!info.isFile()) {

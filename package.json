@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "scripts": {
     "build": "node tools/build.mjs",
+    "build:site": "node tools/build.mjs --site",
+    "test:site": "npm run build:site && node test/site.mjs",
     "test": "node test/run.mjs",
     "start": "node tools/serve.mjs",
     "film": "node tools/trailer.mjs",
