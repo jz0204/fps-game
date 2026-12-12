@@ -6,7 +6,7 @@
 
 一部约半小时的中文单人第一人称射击游戏。作为回收员，你要从风暴中的浮港进入海下 212 米的声井，找出信号来源，带十三名失联人员回家。
 
-**[下载单文件游戏](dist/Echo-Below.html)　·　[下载预告片 MP4](dist/Echo-Below-Trailer.mp4)　·　[操作速查](PLAY.txt)　·　[制作与许可](CREDITS.md)**
+**[在线游玩](https://jz0204.github.io/fps-game/)　·　[下载单文件游戏](dist/Echo-Below.html)　·　[下载预告片 MP4](dist/Echo-Below-Trailer.mp4)　·　[操作速查](PLAY.txt)　·　[制作与许可](CREDITS.md)**
 
 ## 开始行动
 
@@ -98,3 +98,7 @@ npm run film
 - 重制语音需安装 `sherpa-onnx==1.13.8`、NumPy、SciPy 和 FFmpeg，将 [Kokoro 模型](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) 解压到 `.cache/voice/kokoro-multi-lang-v1_1/`，再运行 `python3 tools/radio.py`。游戏运行时无需此模型。
 
 资源来源、改编和授权见 [CREDITS.md](CREDITS.md)。
+
+## 许可
+
+本项目的原创游戏代码采用 [MIT 许可证](LICENSE)。第三方素材的来源与许可见[制作资料与授权](CREDITS.md)。
